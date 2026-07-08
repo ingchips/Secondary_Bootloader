@@ -212,7 +212,7 @@
 --defsym:le_device_db_iter_next=0x0000ec45
 --defsym:le_device_db_remove_key=0x0000ec71
 --defsym:ll_adjust_conn_peer_tx_power=0x0000ec9d
---defsym:ll_aes_encrypt=0x02005559
+--defsym:ll_aes_encrypt=0x02009559
 --defsym:ll_allow_nonstandard_adv_type=0x0000ed45
 --defsym:ll_channel_monitor_alloc=0x0000ed5d
 --defsym:ll_channel_monitor_check_each_pdu=0x0000eddf
@@ -283,7 +283,7 @@
 --defsym:platform_get_task_handle=0x0002586d
 --defsym:platform_get_timer_counter=0x0002589d
 --defsym:platform_get_us_time=0x000258a1
---defsym:platform_get_version=0x02005379
+--defsym:platform_get_version=0x02009379
 --defsym:platform_hrng=0x000258c1
 --defsym:platform_init_controller=0x000258c9
 --defsym:platform_install_isr_stack=0x000258e5
@@ -299,15 +299,15 @@
 --defsym:platform_rand=0x00025965
 --defsym:platform_read_info=0x00025969
 --defsym:platform_read_persistent_reg=0x00025999
---defsym:platform_reset=0x020055f9
---defsym:platform_rom_hotfix=0x02005621
---defsym:platform_rom_hotfix_using_fpb=0x02005625
+--defsym:platform_reset=0x020095f9
+--defsym:platform_rom_hotfix=0x02009621
+--defsym:platform_rom_hotfix_using_fpb=0x02009625
 --defsym:platform_rt_rc_auto_tune=0x000259ed
 --defsym:platform_rt_rc_auto_tune2=0x000259f5
 --defsym:platform_rt_rc_tune=0x00025a59
 --defsym:platform_set_abs_timer=0x00025a81
---defsym:platform_set_evt_callback=0x0200565d
---defsym:platform_set_evt_callback_table=0x02005675
+--defsym:platform_set_evt_callback=0x0200965d
+--defsym:platform_set_evt_callback_table=0x02009675
 --defsym:platform_set_irq_callback=0x00025aa5
 --defsym:platform_set_irq_callback_table=0x00025ac1
 --defsym:platform_set_rf_clk_source=0x00025acd
@@ -315,7 +315,7 @@
 --defsym:platform_set_rf_power_mapping=0x00025ae5
 --defsym:platform_set_timer=0x00025af1
 --defsym:platform_shutdown=0x00025af5
---defsym:platform_switch_app=0x0200569d
+--defsym:platform_switch_app=0x0200969d
 --defsym:platform_trace_raw=0x00025b19
 --defsym:platform_write_persistent_reg=0x00025b31
 --defsym:printf_hexdump=0x00025d29

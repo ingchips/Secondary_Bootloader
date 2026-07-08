@@ -212,7 +212,7 @@
 --define_symbol le_device_db_iter_next=0x0000ec45
 --define_symbol le_device_db_remove_key=0x0000ec71
 --define_symbol ll_adjust_conn_peer_tx_power=0x0000ec9d
---define_symbol ll_aes_encrypt=0x02005559
+--define_symbol ll_aes_encrypt=0x02009559
 --define_symbol ll_allow_nonstandard_adv_type=0x0000ed45
 --define_symbol ll_channel_monitor_alloc=0x0000ed5d
 --define_symbol ll_channel_monitor_check_each_pdu=0x0000eddf
@@ -283,7 +283,7 @@
 --define_symbol platform_get_task_handle=0x0002586d
 --define_symbol platform_get_timer_counter=0x0002589d
 --define_symbol platform_get_us_time=0x000258a1
---define_symbol platform_get_version=0x02005379
+--define_symbol platform_get_version=0x02009379
 --define_symbol platform_hrng=0x000258c1
 --define_symbol platform_init_controller=0x000258c9
 --define_symbol platform_install_isr_stack=0x000258e5
@@ -299,15 +299,15 @@
 --define_symbol platform_rand=0x00025965
 --define_symbol platform_read_info=0x00025969
 --define_symbol platform_read_persistent_reg=0x00025999
---define_symbol platform_reset=0x020055f9
---define_symbol platform_rom_hotfix=0x02005621
---define_symbol platform_rom_hotfix_using_fpb=0x02005625
+--define_symbol platform_reset=0x020095f9
+--define_symbol platform_rom_hotfix=0x02009621
+--define_symbol platform_rom_hotfix_using_fpb=0x02009625
 --define_symbol platform_rt_rc_auto_tune=0x000259ed
 --define_symbol platform_rt_rc_auto_tune2=0x000259f5
 --define_symbol platform_rt_rc_tune=0x00025a59
 --define_symbol platform_set_abs_timer=0x00025a81
---define_symbol platform_set_evt_callback=0x0200565d
---define_symbol platform_set_evt_callback_table=0x02005675
+--define_symbol platform_set_evt_callback=0x0200965d
+--define_symbol platform_set_evt_callback_table=0x02009675
 --define_symbol platform_set_irq_callback=0x00025aa5
 --define_symbol platform_set_irq_callback_table=0x00025ac1
 --define_symbol platform_set_rf_clk_source=0x00025acd
@@ -315,7 +315,7 @@
 --define_symbol platform_set_rf_power_mapping=0x00025ae5
 --define_symbol platform_set_timer=0x00025af1
 --define_symbol platform_shutdown=0x00025af5
---define_symbol platform_switch_app=0x0200569d
+--define_symbol platform_switch_app=0x0200969d
 --define_symbol platform_trace_raw=0x00025b19
 --define_symbol platform_write_persistent_reg=0x00025b31
 --define_symbol printf_hexdump=0x00025d29

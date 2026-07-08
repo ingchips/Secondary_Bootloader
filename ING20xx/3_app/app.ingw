@@ -8,14 +8,14 @@
   },
   "rom": {
    "size": 6048,
-   "base": 33570816
+   "base": 33587200
   },
   "ram": {
    "size": 22180,
    "base": 536870912
   },
   "app": {
-   "base": 33595392
+   "base": 33611776
   },
   "version": [
    20,4,46]
@@ -59,8 +59,8 @@
  "power_saving": false,
  "secondary": false,
  "bundle": "rom",
- "app_rom_size": "483328",
- "app_rom_addr": "33595392",
+ "app_rom_size": "466944",
+ "app_rom_addr": "33611776",
  "family": "ing20",
  "vcode": true,
  "heap_override": false,

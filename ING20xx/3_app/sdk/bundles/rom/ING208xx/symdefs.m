@@ -213,7 +213,7 @@
 0x0000ec45 T le_device_db_iter_next
 0x0000ec71 T le_device_db_remove_key
 0x0000ec9d T ll_adjust_conn_peer_tx_power
-0x02005559 T ll_aes_encrypt
+0x02009559 T ll_aes_encrypt
 0x0000ed45 T ll_allow_nonstandard_adv_type
 0x0000ed5d T ll_channel_monitor_alloc
 0x0000eddf T ll_channel_monitor_check_each_pdu
@@ -284,7 +284,7 @@
 0x0002586d T platform_get_task_handle
 0x0002589d T platform_get_timer_counter
 0x000258a1 T platform_get_us_time
-0x02005379 T platform_get_version
+0x02009379 T platform_get_version
 0x000258c1 T platform_hrng
 0x000258c9 T platform_init_controller
 0x000258e5 T platform_install_isr_stack
@@ -300,15 +300,15 @@
 0x00025965 T platform_rand
 0x00025969 T platform_read_info
 0x00025999 T platform_read_persistent_reg
-0x020055f9 T platform_reset
-0x02005621 T platform_rom_hotfix
-0x02005625 T platform_rom_hotfix_using_fpb
+0x020095f9 T platform_reset
+0x02009621 T platform_rom_hotfix
+0x02009625 T platform_rom_hotfix_using_fpb
 0x000259ed T platform_rt_rc_auto_tune
 0x000259f5 T platform_rt_rc_auto_tune2
 0x00025a59 T platform_rt_rc_tune
 0x00025a81 T platform_set_abs_timer
-0x0200565d T platform_set_evt_callback
-0x02005675 T platform_set_evt_callback_table
+0x0200965d T platform_set_evt_callback
+0x02009675 T platform_set_evt_callback_table
 0x00025aa5 T platform_set_irq_callback
 0x00025ac1 T platform_set_irq_callback_table
 0x00025acd T platform_set_rf_clk_source
@@ -316,7 +316,7 @@
 0x00025ae5 T platform_set_rf_power_mapping
 0x00025af1 T platform_set_timer
 0x00025af5 T platform_shutdown
-0x0200569d T platform_switch_app
+0x0200969d T platform_switch_app
 0x00025b19 T platform_trace_raw
 0x00025b31 T platform_write_persistent_reg
 0x00025d29 T printf_hexdump
