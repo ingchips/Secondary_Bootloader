@@ -228,9 +228,7 @@ void apSSP_WriteFIFO(SSP_TypeDef * SSP_Ptr, uint16_t data)
 /*====================================================================*/
 uint16_t apSSP_ReadFIFO(SSP_TypeDef * SSP_Ptr)
 {
-	uint16_t data;
-	data = SSP_Ptr->DataRegister;
-	return data;
+	return SSP_Ptr->DataRegister;
 }
 
 /*====================================================================*/
@@ -550,11 +548,13 @@ void apSSP_SetTimingCs2Sclk(SSP_TypeDef *SPI_BASE, uint8_t cs2sclk)
 /*====================================================================*/
 uint8_t apSSP_GetTxFifoDepthWords(SSP_TypeDef *SPI_BASE)
 {
+    (void)SPI_BASE;
     return SPI_FIFO_DEPTH;//words
 }
 
 uint8_t apSSP_GetRxFifoDepthWords(SSP_TypeDef *SPI_BASE)
 {
+    (void)SPI_BASE;
     return SPI_FIFO_DEPTH;//words
 }
 

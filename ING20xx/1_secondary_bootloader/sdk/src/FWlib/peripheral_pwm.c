@@ -141,6 +141,7 @@ void PWM_SetDiedZoneThreshold(const uint8_t channel_index, const uint32_t thresh
 
 void PWM_SetHighThreshold(const uint8_t channel_index, const uint8_t multi_duty_index, const uint32_t threshold)
 {
+    (void)multi_duty_index;
     APB_PWM->Channels[channel_index].HighTh = threshold;
 }
 
@@ -242,7 +243,7 @@ void PWM_SetStepCnt(const uint8_t channel,uint32_t cnt)
 void PWM_SetStepTarget(const uint8_t channel,uint32_t target)
 {
     uint32_t mask = APB_PWM->STEPChannels[channel].step1 & ~(0xFFFFFUL);
-    APB_PWM->STEPChannels[channel].step0 = mask | target;
+    APB_PWM->STEPChannels[channel].step1 = mask | target;
 }
 
 void IR_CycleCarrierSetup(uint8_t channel, uint8_t carry_channel, uint32_t frequency, uint32_t duty)

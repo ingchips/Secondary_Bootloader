@@ -636,7 +636,7 @@ int PINCTRL_SetPadMux(const uint8_t io_pin_index, const io_source_t source)
 
 void PINCTRL_DisableAllInputs(void)
 {
-    int i;
+    uint32_t i;
     for (i = 0; i < sizeof(APB_PINCTRL->IN_CTRL) / sizeof(APB_PINCTRL->IN_CTRL[0]); i++)
         APB_PINCTRL->IN_CTRL[i] = (uint32_t)-1;
 }
@@ -692,7 +692,7 @@ void PINCTRL_EnableAnalog(const uint8_t io_index)
 
 int PINCTRL_SelClockOutput(const uint8_t io_index)
 {
-    const static struct
+    static const struct
     {
         uint8_t io_index;
         uint8_t sel_clk;
@@ -718,7 +718,7 @@ int PINCTRL_SelClockOutput(const uint8_t io_index)
         {.io_index = 26, .sel_data = 0x11, .swap = 0x8},
         {.io_index = 35, .sel_data = 0x11, .swap = 0x3},
     };
-    int i;
+    uint32_t i;
 
     if (IO_NOT_A_PIN == io_index)
     {
@@ -753,6 +753,13 @@ static void set_reg_bits(volatile uint32_t *reg, uint32_t v, uint8_t bit_width, 
     *reg = (*reg & mask) | ((v & mask1) << bit_offset);
 }
 
+#define IO_OUTPUT_SOURCE_MAP_COLS                  20u
+#define IO_OUTPUT_SOURCE_MAP_ROM_ADDR              ((const uint8_t *)0x0002d2bdu)
+#ifndef PINCTRL_USE_ROM_IO_OUTPUT_SOURCE_MAP
+#define PINCTRL_USE_ROM_IO_OUTPUT_SOURCE_MAP       1
+#endif
+
+#if (!PINCTRL_USE_ROM_IO_OUTPUT_SOURCE_MAP)
 const uint8_t io_output_source_map[IO_PIN_NUMBER][20] =
 {
     {0xdf,0xff,0xff,0xaa,0xaa,0x48,0x80,0x80,0x08,0x02,0x0a,0x7f,0xff,0xfe,0x00,0x20,0x08,0x0e,0x1f,0x90},
@@ -798,15 +805,27 @@ const uint8_t io_output_source_map[IO_PIN_NUMBER][20] =
     {0xc1,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
     {0xc0,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}
 };
+#endif
+
+static const uint8_t *pinctrl_get_io_output_source_map_row(uint8_t io_pin_index)
+{
+#if PINCTRL_USE_ROM_IO_OUTPUT_SOURCE_MAP
+    return &IO_OUTPUT_SOURCE_MAP_ROM_ADDR[(uint32_t)io_pin_index * IO_OUTPUT_SOURCE_MAP_COLS];
+#else
+    return io_output_source_map[io_pin_index];
+#endif
+}
 
 static int source_id_on_pin(uint8_t io_pin_index, io_source_t source)
 {
+    int src = (int)source;
     if (io_pin_index >= IO_PIN_NUMBER) return -1;
+    if ((src < 0) || (src >= (int)(IO_OUTPUT_SOURCE_MAP_COLS * 8u))) return -1;
 
-    const uint8_t *map = io_output_source_map[io_pin_index];
+    const uint8_t *map = pinctrl_get_io_output_source_map_row(io_pin_index);
     int r = 0;
-    int i = source - 1;
-    if ((map[source / 8] & (0x80 >> (source & 7))) == 0) return -1;
+    int i = src - 1;
+    if ((map[src / 8] & (0x80 >> (src & 7))) == 0) return -1;
 
     for (; i >= 0; i--)
     {
@@ -818,16 +837,19 @@ static int source_id_on_pin(uint8_t io_pin_index, io_source_t source)
 
 static int pin_id_for_input_source(int source, uint8_t io_pin_index)
 {
+    if (io_pin_index >= IO_PIN_NUMBER) return -1;
+    if ((source < 0) || (source >= (int)(IO_OUTPUT_SOURCE_MAP_COLS * 8u))) return -1;
+
     int byte_n = source / 8;
     int bit_mask = (0x80 >> (source & 7));
     int r = 0;
     int i = (int)io_pin_index - 1;
-    const uint8_t *map = io_output_source_map[io_pin_index];
+    const uint8_t *map = pinctrl_get_io_output_source_map_row(io_pin_index);
     if ((map[byte_n] & bit_mask) == 0) return -1;
 
     for (; i >= 0; i--)
     {
-        map = io_output_source_map[i];
+        map = pinctrl_get_io_output_source_map_row((uint8_t)i);
         if (map[byte_n] & bit_mask)
             r++;
     }
@@ -997,6 +1019,7 @@ int PINCTRL_SelI2cIn(i2c_port_t port,
                       uint8_t io_pin_scl,
                       uint8_t io_pin_sda)
 {
+    (void)port;
     if (PINCTRL_SelInput(io_pin_scl, IO_SOURCE_I2C0_SCL_IN, 4, 5, 10)) return -1;
     if (PINCTRL_SelInput(io_pin_sda, IO_SOURCE_I2C0_SDA_IN, 4, 5, 15)) return -1;
     PINCTRL_SetPadMux(io_pin_scl, IO_SOURCE_I2C0_SCL_OUT);
@@ -1012,6 +1035,7 @@ int PINCTRL_SelI2cIn(i2c_port_t port,
 void PINCTRL_SelI2cSclIn(const i2c_port_t port, const uint8_t io_pin_index)
 
 {
+    (void)port;
     PINCTRL_SelInput(io_pin_index, IO_SOURCE_I2C0_SCL_IN, 4, 5, 10);
 
 
@@ -1108,7 +1132,8 @@ int PINCTRL_SetPadMux(const uint8_t io_pin_index, const io_source_t source)
     if (io_pin_index == IO_NOT_A_PIN)
         return 0;
     int r = source_id_on_pin(io_pin_index, source);
-    if (r < 0) return r;
+    if (r < 0)
+        return r;
 
     if (io_pin_index <= 22)
         set_reg_bits(&APB_PINCTRL->OUT_CTRL[io_pin_index >> 2], (uint32_t)r, 7, 7 * (io_pin_index & 0x3));
@@ -1129,7 +1154,7 @@ int PINCTRL_SetPadMux(const uint8_t io_pin_index, const io_source_t source)
 
 void PINCTRL_DisableAllInputs(void)
 {
-    int i;
+    unsigned int i;
     for (i = 0; i < sizeof(APB_PINCTRL->IN_CTRL) / sizeof(APB_PINCTRL->IN_CTRL[0]); i++)
         APB_PINCTRL->IN_CTRL[i] = (uint32_t)-1;
 }
@@ -1183,7 +1208,7 @@ void PINCTRL_EnableAnalog(const uint8_t io_index)
 
 int PINCTRL_SelClockOutput(const uint8_t io_index)
 {
-    const static struct
+    static const struct
     {
         uint8_t io_index;
         uint8_t sel_clk;
@@ -1209,7 +1234,7 @@ int PINCTRL_SelClockOutput(const uint8_t io_index)
             {.io_index = 26, .sel_data = 0x11, .swap = 0x8},
             {.io_index = 35, .sel_data = 0x11, .swap = 0x3},
     };
-    int i;
+    unsigned int i;
 
     if (IO_NOT_A_PIN == io_index)
     {

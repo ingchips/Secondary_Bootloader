@@ -157,7 +157,10 @@ __Vectors_Size  EQU     __Vectors_End - __Vectors
 
 __BOOT_VER      DCD     (VER_MAJOR << 0) + (VER_MINOR << 16) + (VER_PATCH << 24)  ; Version
 __APP_LOAD_ADD  DCD     0x0200E000
-__PATCH_ADD     DCD     0x020080f4 ;platform_patches
+__APP_RAM_BASE  DCD     0xffffffff
+__PLATFORM_SIZE DCD     0xffffffff
+__PLATFORM_BDL  DCD     0x00010002
+__PATCH_ADD     DCD     0x02008100 ;platform_patches
                 DCD     0xffffffff
                 DCD     0xffffffff
                 DCD     0xffffffff

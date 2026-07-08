@@ -24,13 +24,13 @@
 #endif
 
 // version information.
-#define USER_DEF_CHIP_ID                "ING91680C_TB"          // max = 15bytes.
-#define USER_DEF_ITEM_STR               "HS_KB_WH_V01"          // max = 23bytes.
+#define USER_DEF_CHIP_ID                "ING208X_XA"            // max = 15bytes.
+#define USER_DEF_ITEM_STR               "HS_MS_WH_V01"          // max = 23bytes.
 
 // boot usb information.
 #define USER_DEF_USB_VID                (0x36B0)
 #define USER_DEF_USB_PID                (0x33FF)
-#define USER_DEF_USB_VERSION          	(0x0107)
+#define USER_DEF_USB_VERSION          	(0x0101)
 #define USER_DEF_IAP_REPORT_ID          (0x3F)
 
 #define HID_USAGE_KEYBOARD_PRINT_SCREEN	0x46

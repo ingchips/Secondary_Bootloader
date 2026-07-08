@@ -7,18 +7,18 @@
    }
   },
   "rom": {
-   "size": 9472,
+   "size": 6048,
    "base": 33570816
   },
   "ram": {
-   "size": 18496,
+   "size": 22180,
    "base": 536870912
   },
   "app": {
    "base": 33595392
   },
   "version": [
-   20,3,67]
+   20,4,46]
  },
  "tc_dir": "D:\/Program Files\/MDK5\/uv4",
  "eflash_addr": "0x42000",
@@ -77,8 +77,8 @@
  "keil": true,
  "cmsis": "",
  "cube": false,
- "app_ram_size": 30656,
- "app_ram_addr": 536889408,
+ "app_ram_size": 18776,
+ "app_ram_addr": 536893096,
  "k5_cc_ver": "6",
  "use_irq_table": false,
  "printf_enable": true,

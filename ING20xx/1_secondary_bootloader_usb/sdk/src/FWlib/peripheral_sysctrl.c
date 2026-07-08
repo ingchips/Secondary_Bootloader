@@ -1158,20 +1158,23 @@ void SYSCTRL_CacheControl(SYSCTRL_CacheMemCtrl i_cache, SYSCTRL_CacheMemCtrl d_c
 __attribute__((weak)) const factory_calib_data_t *flash_get_factory_calib_data(void)
 {
     // add `eflash.c` to the project!
-    while (1);
+    return 0;
 }
 
 int SYSCTRL_Init(void)
 {
-    int i;
+    uint32_t i;
     const factory_calib_data_t *p = flash_get_factory_calib_data();
     if (!p) return 1;
 
-    set_reg_bits((volatile uint32_t *)(AON1_CTRL_BASE + 0x8), p->band_gap, 7, 4);
+    if(p->band_gap<0x7f)
+        set_reg_bits((volatile uint32_t *)(AON1_CTRL_BASE + 0x8), p->band_gap, 7, 4);
     set_reg_bits(APB_SYSCTRL->CguCfg + 7, 750, 12, 20);
 
     for (i = 0; i < sizeof(p->vaon) / sizeof(p->vaon[0]); i++)
     {
+        if (p->vaon[i] >= 1300)
+            return 4;
         if (p->vaon[i] >= 1190)
         {
             set_reg_bits((volatile uint32_t *)(AON1_CTRL_BASE + 0x0), i, 4, 28);
@@ -1183,6 +1186,8 @@ int SYSCTRL_Init(void)
 
     for (i = 1; i < sizeof(p->vcore) / sizeof(p->vcore[0]); i++)
     {
+        if(p->vcore[i] > 3100)
+            return 5;
         if (p->vcore[i] > 1180)
         {
             SYSCTRL_SetLDOOutput((SYSCTRL_LDOOutputCore)(i - 1));
@@ -1312,8 +1317,8 @@ static void SYSCTRL_ClkGateCtrl(SYSCTRL_ClkGateItem item, uint8_t v)
         set_reg_bit(APB_SYSCTRL->CguCfg + 3, v, 28);
         set_reg_bit(APB_SYSCTRL->CguCfg + 5, v, 21);
         break;
-    case SYSCTRL_ITEM_APB_RTIMER2    :
-    case SYSCTRL_ITEM_APB_RTIMER3    :
+    case SYSCTRL_ITEM_APB_RTIMER0    :
+    case SYSCTRL_ITEM_APB_RTIMER1    :
         set_reg_bit(APB_SYSCTRL->CguCfg + 3, v, 4);
         set_reg_bit(APB_SYSCTRL->CguCfg + 5, v, 2);
         break;
@@ -1537,8 +1542,8 @@ static void SYSCTRL_ResetBlockCtrl(SYSCTRL_ResetItem item, uint8_t v)
         set_reg_bit(APB_SYSCTRL->RstuCfg + 0, v, 21);
         set_reg_bit(APB_SYSCTRL->RstuCfg + 1, v, 27);
         break;
-    case SYSCTRL_ITEM_APB_RTIMER2   :
-    case SYSCTRL_ITEM_APB_RTIMER3   :
+    case SYSCTRL_ITEM_APB_RTIMER0   :
+    case SYSCTRL_ITEM_APB_RTIMER1   :
         set_reg_bit(APB_SYSCTRL->RstuCfg + 0, v, 14);
         set_reg_bit(APB_SYSCTRL->RstuCfg + 1, v, 4);
         break;
@@ -1575,7 +1580,7 @@ void SYSCTRL_EnablePcapMode(const uint8_t channel_index, uint8_t enable)
 
 void SYSCTRL_SelectQDECClk(SYSCTRL_ClkMode mode, uint16_t div)
 {
-    set_reg_bit(&APB_SYSCTRL->QdecCfg, mode, 15);
+    set_reg_bit(&APB_SYSCTRL->QdecCfg, mode&1, 15);
     set_reg_bits(&APB_SYSCTRL->QdecCfg, div, 10, 1);
     set_reg_bit(&APB_SYSCTRL->QdecCfg, 1, 11);
 }
@@ -1629,22 +1634,14 @@ void SYSCTRL_TuneSlowRC(uint32_t tune)
     set_reg_bits((volatile uint32_t*)(AON1_CTRL_BASE + 0x3c), tune, 12, 4);
 }
 
-void SYSCTRL_SelectSpiClk(spi_port_t port, SYSCTRL_ClkMode mode)
+void SYSCTRL_SelectSpiClkDiv(spi_port_t port, SYSCTRL_ClkMode mode, uint8_t div)
 {
     switch (port)
     {
     case SPI_PORT_0:
         set_reg_bit(APB_SYSCTRL->CguCfg + 1, mode == 0 ? 0 : 1, 21);
-        if (mode >= SYSCTRL_CLK_PLL_DIV_1)
-        {
-            set_reg_bits(APB_SYSCTRL->CguCfg, mode, 4, 20);
-            set_reg_bit(APB_SYSCTRL->CguCfg + 1, 1, 30);
-        }
-        else
-        {
-            set_reg_bits(APB_SYSCTRL->CguCfg, 1, 4, 20);
-            set_reg_bit(APB_SYSCTRL->CguCfg + 1, 1, 30);
-        }
+        set_reg_bits(APB_SYSCTRL->CguCfg, div, 4, 20);
+        set_reg_bit(APB_SYSCTRL->CguCfg + 1, 1, 30);
         break;
     case SPI_PORT_1:
         set_reg_bit(APB_SYSCTRL->CguCfg + 1, mode & 1, 22);
@@ -1843,6 +1840,13 @@ void SYSCTRL_SelectTypeAClk(SYSCTRL_Item item, SYSCTRL_ClkMode mode)
     }
 }
 
+void SYSCTRL_SelectCPU32k(SYSCTRL_CPU32kMode mode)
+{
+    uint8_t enable = (mode == SYSCTRL_CPU_32k_CLK_EXT) ? 1 : 0;
+    set_reg_bit((uint32_t*)AON1_CTRL_BASE, enable, 7);
+    set_reg_bit((uint32_t*)AON1_CTRL_BASE, enable, 5);
+}
+
 uint32_t SYSCTRL_GetCLK32k(void)
 {
     return RTC_CLK_FREQ;
@@ -1856,6 +1860,8 @@ void SYSCTRL_SetPClkDiv(uint8_t div)
 
 void SYSCTRL_SetFastPreDiv(uint8_t div)
 {
+    if(div >= SYSCTRL_CLK_FAST_PER_DIV1)
+        div = div - SYSCTRL_CLK_FAST_PER_DIV1 + 1;
     set_reg_bits(APB_SYSCTRL->CguCfg, div, 4, 12);
     set_reg_bit(APB_SYSCTRL->CguCfg, 1, 31);
 }
@@ -1903,10 +1909,12 @@ uint32_t SYSCTRL_GetClk(SYSCTRL_Item item)
             return SYSCTRL_GetPLLClk() / get_safe_divider((uint32_t)APB_SYSCTRL->CguCfg8, 20, 4);
         else
             return SYSCTRL_GetSlowClk() / get_safe_divider((uint32_t)APB_SYSCTRL->CguCfg8, 20, 4);
-            
+
     case SYSCTRL_ITEM_APB_PWM:
-        if (APB_SYSCTRL->CguCfg8 & (1 << 15))
+        if ((APB_SYSCTRL->CguCfg[1] & (1 << 23)))
             return SYSCTRL_GetCLK32k();
+        if (APB_SYSCTRL->CguCfg8 & (1 << 15))
+            return SYSCTRL_GetPLLClk() / get_safe_divider((uint32_t)APB_SYSCTRL->CguCfg8, 27, 4);
         return SYSCTRL_GetSlowClk() / get_safe_divider((uint32_t)APB_SYSCTRL->CguCfg8, 27, 4);
     case SYSCTRL_ITEM_APB_KeyScan:
         if (APB_SYSCTRL->CguCfg[1] & (1 << 13))
@@ -1915,7 +1923,7 @@ uint32_t SYSCTRL_GetClk(SYSCTRL_Item item)
     case SYSCTRL_ITEM_AHB_SPI0:
         if (APB_SYSCTRL->CguCfg[1] & (1 << 21))
             return SYSCTRL_GetPLLClk() / get_safe_divider((uint32_t)APB_SYSCTRL->CguCfg[0], 20, 4);
-        return SYSCTRL_GetSlowClk();
+        return SYSCTRL_GetSlowClk() / get_safe_divider((uint32_t)APB_SYSCTRL->CguCfg[0], 20, 4);
     case SYSCTRL_ITEM_APB_SPI1:
         if (APB_SYSCTRL->CguCfg[1] & (1 << 22))
             return SYSCTRL_GetFastPreCLK();
@@ -1940,8 +1948,8 @@ uint32_t SYSCTRL_GetClk(SYSCTRL_Item item)
             return SYSCTRL_GetFastPreCLK() / get_safe_divider((uint32_t)APB_SYSCTRL->QdecCfg, 1, 10);
         return SYSCTRL_GetSlowClk() / get_safe_divider((uint32_t)APB_SYSCTRL->QdecCfg, 1, 10);
     case SYSCTRL_ITEM_APB_I2C0:
-    case SYSCTRL_ITEM_APB_RTIMER2:
-    case SYSCTRL_ITEM_APB_RTIMER3:
+    case SYSCTRL_ITEM_APB_RTIMER0:
+    case SYSCTRL_ITEM_APB_RTIMER1:
         return SYSCTRL_GetPClk();
     default:
         return SYSCTRL_GetSlowClk();
@@ -2016,43 +2024,151 @@ void SYSCTRL_ICacheFlush(void)
     SYSCTRL_CacheFlush(IC_BASE);
 }
 
+uint32_t SYSCTRL_RC2MCalib(uint32_t clc)
+{
+    static volatile uint32_t pcap[2];
+    uint32_t diff;
+    
+    uint32_t freq;
+    volatile DMA_Descriptor descriptor __attribute__((aligned(8)));
+    
+    *(volatile uint32_t *)(AON1_CTRL_BASE + 0x3C) &= ~(0xfful<<24);
+    *(volatile uint32_t *)(AON1_CTRL_BASE + 0x3C) |= (clc&0xff)<<24;
+    APB_PWM->Channels[0].Ctrl0 = (0x6<<7)|(0x1<<21)|(0x1<<20);
+    APB_PWM->PCAPChannels[0].Ctrl0 |= 0x1;
+    APB_PWM->CapCntEn = 0x1;
+
+    descriptor.Ctrl = 0x0|(0x0<<4)|(0x8<<8)|(0x2<<12)|(0x2<<14)|(0x0<<16)|(0x1<<17)|(0x2<<18)|(0x2<<21)|(0x1<<24) ;
+    descriptor.SrcAddr = (uint32_t)(&APB_PWM->PCAPChannels[0].Ctrl1);
+    descriptor.DstAddr = (uint32_t)&pcap[1];
+    descriptor.TranSize = 1000*2-1;
+    descriptor.Next = 0;
+    
+    APB_DMA->Channels[0].Descriptor.Ctrl = 0x0|(0x8<<8)|(0x2<<14)|(0x0<<16)|(0x1<<17)|(0x2<<18)|(0x2<<21)|(0x1<<24) ;
+    APB_DMA->Channels[0].Descriptor.SrcAddr = (uint32_t)(&APB_PWM->PCAPChannels[0].Ctrl1);
+    APB_DMA->Channels[0].Descriptor.DstAddr = (uint32_t)pcap;
+    APB_DMA->Channels[0].Descriptor.TranSize = 2;
+    APB_DMA->Channels[0].Descriptor.Next = (DMA_Descriptor*)&descriptor;
+    __DSB();
+    APB_DMA->Channels[0].Descriptor.Ctrl |= 0x1;
+    APB_PWM->Channels[0].Ctrl0 |= 0x1<<6;
+    
+    while (!(APB_DMA->IntStatus & (0x1<<16)));
+    APB_DMA->IntStatus = 0xffffffff;
+    __DSB();
+    while ((APB_DMA->IntStatus & (0x1<<16)));
+
+    diff = pcap[1] - pcap[0];
+    freq = (1000UL * 24000UL) / diff;
+    
+    SYSCTRL_ResetBlock(SYSCTRL_ITEM_APB_PWM);
+    SYSCTRL_ReleaseBlock(SYSCTRL_ITEM_APB_PWM);
+    return (uint32_t)(freq*1000);
+}
+
+uint32_t SYSCTRL_RC2MTune(uint32_t freq)
+{
+    uint32_t start;
+    uint32_t end;
+    uint32_t mid;
+
+    uint32_t min;
+    uint32_t max;
+
+    uint32_t Freq;
+    
+    uint8_t enabled = io_read(AON1_CTRL_BASE + 0x28) & 1;
+    SYSCTRL_ClearClkGate(SYSCTRL_ITEM_APB_DMA);
+    SYSCTRL_ClearClkGate(SYSCTRL_ITEM_APB_PWM);
+    set_reg_bit((volatile uint32_t *)(APB_SYSCTRL_BASE + 0x70), 1, 0);
+    set_reg_bit((volatile uint32_t *)(APB_SYSCTRL_BASE + 0x70), 1, 3);
+    
+    APB_SYSCTRL->DmaCtrl[1] = 0x8 | (0x9<<4);
+
+    min = 0;
+    max = 0xff;
+
+    start = min;
+    end = max;
+
+    while(start < end){
+        mid = (start + end) / 2;
+        Freq = SYSCTRL_RC2MCalib(mid);
+        if(Freq == freq){
+            break;
+        }
+        else if(Freq < freq){
+            start = mid + 1;
+        }
+        else{
+            end = mid - 1;
+        }
+    }
+    if(end < min){
+        end = min;
+    }
+    if(start > max){
+        start = max;
+    }
+
+    Freq = SYSCTRL_RC2MCalib(end);
+    if(Freq > freq){
+        Freq = SYSCTRL_RC2MCalib(start);
+    }
+    
+    APB_PWM->Channels[0].Ctrl0 &= ~(0x1<<20);
+    APB_PWM->PCAPChannels[0].Ctrl0 = 0;
+    set_reg_bit((volatile uint32_t *)(APB_SYSCTRL_BASE + 0x70), 0, 0);
+    set_reg_bit((volatile uint32_t *)(APB_SYSCTRL_BASE + 0x70), 0, 3);
+    APB_SYSCTRL->DmaCtrl[1] = 0x76543210;
+    SYSCTRL_SetClkGate(SYSCTRL_ITEM_APB_DMA);
+    SYSCTRL_SetClkGate(SYSCTRL_ITEM_APB_PWM);
+
+    return Freq;
+}
+
+__attribute__((weak)) int Vcore_calib(void)
+{
+    // add `eflash.c` to the project!
+    return -1;
+}
+
 int SYSCTRL_Init(void)
 {
     typedef void    (*rom_PowerOnSeq)(uint8_t XOMode, uint8_t XOModeFast, uint8_t SeqFastMode);
     typedef void    (*rom_PowerDownSeq)(void);
     typedef void    (*rom_PLLinUse)(uint8_t PLLEn, uint8_t XOMode, uint8_t XOModeFast, uint8_t SeqFastMode);
-    #define ROM_PLLinUse    ((rom_PLLinUse)(0x00000e7d))
-    #define ROM_PowerOnSeq      ((rom_PowerOnSeq)(0x00000fa9))
-    #define ROM_PowerDownSeq    ((rom_PowerDownSeq)(0x00000ef1))
+    typedef void       (*rom_PowerDownSeqPatch             )(void);
+
+    #define ROM_PLLinUse    ((rom_PLLinUse)(0x00000e21))
+    #define ROM_PowerOnSeq          ((rom_PowerOnSeq)(0x0000101d))
+    #define ROM_PowerDownSeq        ((rom_PowerDownSeq)(0x00000f05))
+    #define ROM_PowerDownSeqPatch   ((rom_PowerDownSeqPatch)(0x00001001))
+    SYSCTRL_RC2MTune(1500000);
     ROM_PowerOnSeq(1, 1, 1);
     ROM_PowerDownSeq();
+    ROM_PowerDownSeqPatch();
 
     if (io_read(AON1_CTRL_BASE + 0x28) & 1)
         ROM_PLLinUse(1, 1, 1, 1);
     else
         ROM_PLLinUse(0, 0, 0, 0);
 
-    *(volatile uint32_t *)(AON1_CTRL_BASE + 0x38) |= 0x5<<15;
-    *(volatile uint32_t *)(AON1_CTRL_BASE + 0x30) |= (0x5<<28) | (0x1a<<5);
-    *(volatile uint32_t *)(AON1_CTRL_BASE + 0x34) |= 0x30<<14;
-
     set_reg_bits((volatile uint32_t *)(AON1_CTRL_BASE + 0x1c), 0x1d, 6, 16);
-    set_reg_bits((volatile uint32_t *)(AON1_CTRL_BASE + 0x3c), 150, 8, 24);
-
     set_reg_bit((volatile uint32_t *)(AON2_CTRL_BASE + 0x4),0,18);
     set_reg_bit((volatile uint32_t *)(AON1_CTRL_BASE + 0x14),0,26);
     set_reg_bit((volatile uint32_t *)(AON1_CTRL_BASE + 0x10),0,10);
 
-    // TODO:
+    Vcore_calib();
     return 0;
 }
 
-void SYSCTRL_SelectI2sClk(SYSCTRL_ClkMode mode)
+void SYSCTRL_SelectI2sClkDiv(pre_clk_source_t source, uint8_t div)
 {
-    set_reg_bit(APB_SYSCTRL->CguCfg + 1, mode == 0 ? 0 : 1, 11);
-    if (mode >= SYSCTRL_CLK_PLL_DIV_1)
+    set_reg_bit(APB_SYSCTRL->CguCfg + 1, source == SOURCE_SLOW_CLK ? 0 : 1, 11);
+    if (div)
     {
-        set_reg_bits(APB_SYSCTRL->CguCfg + 1, mode, 4, 6);
+        set_reg_bits(APB_SYSCTRL->CguCfg + 1, div, 4, 6);
         set_reg_bit(APB_SYSCTRL->CguCfg + 1, 1, 10);
     }
 }
@@ -2212,7 +2328,7 @@ SYSCTRL_ResetSource SYSCTRL_GetResetSource(void)
     uint32_t val;
     val = *(volatile uint32_t*)(APB_SYSCTRL_BASE + 0x218);
 
-    return (val>>1)&0x3f;
+    return (SYSCTRL_ResetSource)((val>>1)&0x3f);
 }
 
 #endif

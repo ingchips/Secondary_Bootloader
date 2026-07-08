@@ -7,6 +7,8 @@ extern "C" {	/* allow C++ to use these headers */
 
 #include "ingsoc.h"
 #include "peripheral_pinctrl.h"
+#include "eflash.h"
+#include <string.h>
 
 #if (INGCHIPS_FAMILY == INGCHIPS_FAMILY_918)
 
@@ -1111,8 +1113,8 @@ typedef enum
     SYSCTRL_ITEM_APB_PinCtrl   ,
     SYSCTRL_ITEM_APB_USB       ,
     SYSCTRL_ITEM_APB_ASDM       ,
-    SYSCTRL_ITEM_APB_RTIMER2    ,
-    SYSCTRL_ITEM_APB_RTIMER3    ,
+    SYSCTRL_ITEM_APB_RTIMER0    ,
+    SYSCTRL_ITEM_APB_RTIMER1    ,
     SYSCTRL_ITEM_APB_PTE        ,
     SYSCTRL_ITEM_APB_GPIOTE     ,
     SYSCTRL_ITEM_NUMBER,
@@ -1136,9 +1138,9 @@ typedef enum
 #define  SYSCTRL_ClkGate_APB_UART1              SYSCTRL_ITEM_APB_UART1
 #define  SYSCTRL_ClkGate_APB_I2C0               SYSCTRL_ITEM_APB_I2C0
 #define  SYSCTRL_ClkGate_APB_PinCtrl            SYSCTRL_ITEM_APB_PinCtrl
-#define  SYSCTRL_ClkGate_APB_SDM                SYSCTRL_ITEM_APB_ASDM
-#define  SYSCTRL_ClkGate_APB_RTMR2              SYSCTRL_ITEM_APB_RTIMER2
-#define  SYSCTRL_ClkGate_APB_RTMR3              SYSCTRL_ITEM_APB_RTIMER3
+#define  SYSCTRL_ClkGate_APB_ASDM               SYSCTRL_ITEM_APB_ASDM
+#define  SYSCTRL_ClkGate_APB_RTIMER0            SYSCTRL_ITEM_APB_RTIMER0
+#define  SYSCTRL_ClkGate_APB_RTIMER1            SYSCTRL_ITEM_APB_RTIMER1
 #define  SYSCTRL_ClkGate_APB_PTE                SYSCTRL_ITEM_APB_PTE
 #define  SYSCTRL_ClkGate_APB_GPIOTE             SYSCTRL_ITEM_APB_GPIOTE
 
@@ -1209,6 +1211,7 @@ typedef enum
     SOURCE_SLOW_CLK,
     SOURCE_32K_CLK,
     SOURCE_PLL_CLK,
+    SOURCE_FAST_PER_CLK,
 } pre_clk_source_t;
 
 typedef enum
@@ -1238,6 +1241,22 @@ typedef enum
     SYSCTRL_CLK_PLL_DIV_13 = 13,
     SYSCTRL_CLK_PLL_DIV_14 = 14,
     SYSCTRL_CLK_PLL_DIV_15 = 15,
+
+    SYSCTRL_CLK_FAST_PER_DIV1 = 20,
+    SYSCTRL_CLK_FAST_PER_DIV2 = 21,
+    SYSCTRL_CLK_FAST_PER_DIV3 = 22,
+    SYSCTRL_CLK_FAST_PER_DIV4 = 23,
+    SYSCTRL_CLK_FAST_PER_DIV5 = 24,
+    SYSCTRL_CLK_FAST_PER_DIV6 = 25,
+    SYSCTRL_CLK_FAST_PER_DIV7 = 26,
+    SYSCTRL_CLK_FAST_PER_DIV8 = 27,
+    SYSCTRL_CLK_FAST_PER_DIV9 = 28,
+    SYSCTRL_CLK_FAST_PER_DIV10 = 29,
+    SYSCTRL_CLK_FAST_PER_DIV11 = 30,
+    SYSCTRL_CLK_FAST_PER_DIV12 = 31,
+    SYSCTRL_CLK_FAST_PER_DIV13 = 32,
+    SYSCTRL_CLK_FAST_PER_DIV14 = 33,
+    SYSCTRL_CLK_FAST_PER_DIV15 = 34,
 
     SYSCTRL_CLK_SLOW_DIV_1 = 1,      // use RF OSC clock div 1
                                      // SYSCTRL_CLK_SLOW_DIV_2: use (RF OSC clock div 2)
@@ -1282,14 +1301,31 @@ typedef enum
     SYSCTRL_RESET_POR = 0x3f,
 } SYSCTRL_ResetSource;
 
+typedef enum
+{
+    SYSCTRL_CPU_32k_CLK_EXT = 0,    // External 32K clock
+    SYSCTRL_CPU_32k_INTERNAL = 1,   // use the internal 32k clock source 32k RC
+} SYSCTRL_CPU32kMode;
+
+/**
+ * @brief Select clock of 32k for MCU
+ *
+ * Note: The default mode is `SYSCTRL_CPU_32k_INTERNAL`.
+ *
+ * @param mode          clock mode
+ *
+ */
+void SYSCTRL_SelectCPU32k(SYSCTRL_CPU32kMode mode);
+
 /**
  * @brief Select clock mode of TIMER
  *
  * All timers share the same clock divider, which means that if timer K is
- * set to use (SYSCTRL_CLK_SLOW_DIV_X), all previously configures timers that
- * uses (SYSCTRL_CLK_SLOW_DIV_X) are overwritten by (SYSCTRL_CLK_SLOW_DIV_X).
+ * set to use (div), all previously configures timers that
+ * uses (div) are overwritten by (div).
  *
- * `mode` should be `SYSCTRL_CLK_32k`, or `SYSCTRL_CLK_SLOW_DIV_N`, where N = 1..15;
+ * `source` should be `SOURCE_PLL_CLK`, or `SOURCE_32K_CLK`, or `SOURCE_SLOW_CLK`
+ * if `source` is `SOURCE_32K_CLK`, `div` not used.
  *
  * @param port          the timer
  * @param div           clock divider
@@ -1301,7 +1337,8 @@ void SYSCTRL_SelectTimerClk(timer_port_t port, uint8_t div, pre_clk_source_t sou
 /**
  * @brief Select clock mode of PWM
  *
- * `mode` should be `SYSCTRL_CLK_32k`, or `SYSCTRL_CLK_SLOW_DIV_N`, where N = 1..15;
+ * `source` should be `SOURCE_PLL_CLK`, or `SOURCE_32K_CLK`, or `SOURCE_SLOW_CLK`
+ * if `source` is `SOURCE_32K_CLK`, `div` not used.
  *
  * @param div           clock divider
  * @param source        clock source
@@ -1322,17 +1359,22 @@ void SYSCTRL_SelectKeyScanClk(SYSCTRL_ClkMode mode);
 /**
  * @brief Select SPI clock mode
  * @param port          the port
-q * @param mode          clock mode
+ * @param mode          clock mode
+ * @param div           clock divider
  *
- * Note: For SPI0: mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_PLL_DIV_N`, where N = 1..15;
- *       For SPI1: mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_HCLK`.
+ * Note: For SPI0: mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_PLL_DIV_1`, div should be in [1..15];
+ *       For SPI1: mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_FAST_PER`, div is not used.
+ * 
+ * SOURCE_SLOW_CLK cannot set div if there are limitations using old interface.
+ * if use old interface, mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_PLL_DIV_[1..15]`.
  */
-void SYSCTRL_SelectSpiClk(spi_port_t port, SYSCTRL_ClkMode mode);
+#define SYSCTRL_SelectSpiClk(port, mode) SYSCTRL_SelectSpiClkDiv(port, mode,1)    
+void SYSCTRL_SelectSpiClkDiv(spi_port_t port, SYSCTRL_ClkMode mode, uint8_t div);
 
 /**
  * @brief Select UART clock mode
  * @param port          the port
- * @param mode          clock mode (SYSCTRL_CLK_SLOW, or SYSCTRL_CLK_HCLK)
+ * @param mode          clock mode (SYSCTRL_CLK_SLOW, or SYSCTRL_CLK_FAST_PER)
  */
 void SYSCTRL_SelectUartClk(uart_port_t port, SYSCTRL_ClkMode mode);
 
@@ -1340,9 +1382,14 @@ void SYSCTRL_SelectUartClk(uart_port_t port, SYSCTRL_ClkMode mode);
  * @brief Select I2S clock mode
  * @param mode          clock mode
  *
- * Note: mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_PLL_DIV_N`, where N = 1..15;.
+ * Note: mode should be `SOURCE_SLOW_CLK`, or `SOURCE_PLL_CLK`, div should be in [1..15].
+ * SOURCE_SLOW_CLK cannot set div if there are limitations using old interface.
+ * if use old interface, mode should be `SYSCTRL_CLK_SLOW`, or `SYSCTRL_CLK_PLL_DIV_[1..15]`.
  */
-void SYSCTRL_SelectI2sClk(SYSCTRL_ClkMode mode);
+#define SYSCTRL_SelectI2sClk(mode) \
+do { if (mode != SYSCTRL_CLK_SLOW) SYSCTRL_SelectI2sClkDiv(SOURCE_PLL_CLK, (uint8_t)mode); \
+    else SYSCTRL_SelectI2sClkDiv(SOURCE_SLOW_CLK, 1); } while (0)
+void SYSCTRL_SelectI2sClkDiv(pre_clk_source_t mode, uint8_t div);
 
 /**
  * @brief Get current PLL clock in Hz
@@ -1470,7 +1517,7 @@ uint32_t SYSCTRL_GetFlashClk(void);
  *
  * This function configures two clocks for QDEC:
  *
- * 1. `clk_qdec`: selected by `mode` (`SYSCTRL_CLK_SLOW` or `SYSCTRL_CLK_HCLK`);
+ * 1. `clk_qdec`: selected by `mode` (`SYSCTRL_CLK_SLOW` or `SYSCTRL_CLK_FAST_PER`);
  * 1. `clk_qdec_div`: divided from `qdec_clk`, specified by `div`.
  *
  * Note: `clk_qdec` must be >= PClk (see `SYSCTRL_GetPClk()`).
@@ -1888,8 +1935,7 @@ void SYSCTRL_EnablePcapMode(uint8_t channel_index, uint8_t enable);
 typedef enum
 {
     // remapppable memory block 1, 16KiB
-    // for `mini` and `noos_mini` bundles, this block is mapped to `SYSCTRL_SYS_MEM_BLOCK_2`
-    // for other variants,                 this block is mapped to `SYSCTRL_SHARE_MEM_BLOCK_2`
+    // this block is mapped to `SYSCTRL_SHARE_MEM_BLOCK_2`
     SYSCTRL_MEM_REMAPPABLE_BLOCK_0 = 0x04,
     // remapppable memory block 2, 8KiB
     // for `mini` and `noos_mini` bundles, this block is mapped to `SYSCTRL_SYS_MEM_BLOCK_3`
@@ -1899,7 +1945,7 @@ typedef enum
     // SYS RAM block #0, 16KiB starting from 0x20000000 (0x20000000~0x20003fff)
     SYSCTRL_SYS_BLOCK00 = 0x10,
     SYSCTRL_SYS_BLOCK01 = 0x20,
-    SYSCTRL_SYS_MEM_BLOCK_0 = SYSCTRL_SYS_BLOCK00|SYSCTRL_SYS_BLOCK01,
+    SYSCTRL_SYS_MEM_BLOCK_0 = SYSCTRL_SYS_BLOCK00 | SYSCTRL_SYS_BLOCK01,
     // SYS RAM block #1, 8KiB following block #0        (0x20004000~0x20005fff)
     SYSCTRL_SYS_MEM_BLOCK_1 = 0x08,
     // SYS RAM block #2, 16KiB following block #1       (0x20006000~0x20009fff)
@@ -2042,7 +2088,7 @@ void SYSCTRL_SetFastPreDiv(uint8_t div);
 uint32_t SYSCTRL_GetFastPreCLK(void);
 
 /**
- * @brief Set Qdec pclk divider
+ * @brief Set Qdec pclk divider. value range 0-0xf
  * @param[in]   div             divider
  */
 void SYSCTRL_UpdateQdecClk(uint32_t div);

@@ -298,3 +298,8 @@
 [2026-04-17 19:36:35.012] [basic_logger] [info] LoadSettings OK
 [2026-04-17 19:36:35.035] [basic_logger] [info] LoadBinGenINI OK
 [2026-04-17 19:36:35.134] [basic_logger] [info] InitUSBDeviceTree OK
+[2026-07-08 11:40:34.349] [basic_logger] [info] main initializing...
+[2026-07-08 11:40:34.350] [basic_logger] [info] Log system OK
+[2026-07-08 11:40:34.358] [basic_logger] [info] LoadSettings OK
+[2026-07-08 11:40:34.544] [basic_logger] [info] LoadBinGenINI OK
+[2026-07-08 11:40:34.661] [basic_logger] [info] InitUSBDeviceTree OK
