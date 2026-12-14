@@ -7,7 +7,7 @@
    }
   },
   "rom": {
-   "size": 6048,
+   "size": 6976,
    "base": 33587200
   },
   "ram": {
@@ -18,7 +18,7 @@
    "base": 33611776
   },
   "version": [
-   20,4,46]
+   20,4,48]
  },
  "tc_dir": "D:\/Program Files\/MDK5\/uv4",
  "eflash_addr": "0x42000",
@@ -36,7 +36,7 @@
  "enable_hci_log": false,
  "ota_ver_minor": "0",
  "ota_ver_major": "0",
- "template": "D:\\Program Files\\ING_SDK\\wizard\\templates\\typical\\peripheral",
+ "template": "D:\\Program Files\\ING_SDK\\Wizard\\templates\\typical\\peripheral",
  "coding_adv": false,
  "key_incode": true,
  "series": "ING208xx",
@@ -47,7 +47,7 @@
  "legacy_adv": true,
  "adv_data": "0\r\n",
  "use_eflash": false,
- "wizard_dir": "D:\/Program Files\/ING_SDK\/wizard",
+ "wizard_dir": "D:\/Program Files\/ING_SDK\/Wizard",
  "key_addr": "0x44000",
  "trace_enable": true,
  "pb_adv": true,

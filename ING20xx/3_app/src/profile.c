@@ -83,7 +83,7 @@ static void setup_adv(void)
 
 static void user_packet_handler(uint8_t packet_type, uint16_t channel, const uint8_t *packet, uint16_t size)
 {
-    static const bd_addr_t rand_addr = { 0xCA, 0x01, 0x00, 0x7E, 0xC1, 0xE8 };
+    static const bd_addr_t rand_addr = { 0xEB, 0x4B, 0xC1, 0xA3, 0xE3, 0x87 };
     uint8_t event = hci_event_packet_get_type(packet);
     const btstack_user_msg_t *p_user_msg;
     if (packet_type != HCI_EVENT_PACKET) return;
@@ -145,6 +145,7 @@ static btstack_packet_callback_registration_t hci_event_callback_registration;
 uint32_t setup_profile(void *data, void *user_data)
 {
     platform_printf("setup profile\n");
+    platform_rt_rc_auto_tune();
     // Note: security has not been enabled.
     att_server_init(att_read_callback, att_write_callback);
     hci_event_callback_registration.callback = &user_packet_handler;
