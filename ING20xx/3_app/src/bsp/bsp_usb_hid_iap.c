@@ -834,29 +834,6 @@ static uint32_t bsp_usb_event_handler(USB_EVNET_HANDLER_T *event)
 								bsp_usb_hid_iap_push_rx_data_to_user(&DataRecvBuf[1], event->data.size - 1);
 								break;
 							}
-							case KB_REPORT_ID:{		//bit键盘OUT事务一般没有
-								app_printf_hex(&DataRecvBuf[0], event->data.size);
-								break;
-							}
-							case SYS_REPORT_ID:{	//系统类OUT事务一般没有
-								app_printf_hex(&DataRecvBuf[0], event->data.size);
-								break;
-							}
-							case CON_REPORT_ID:{	//多媒体OUT事务一般没有
-								app_printf_hex(&DataRecvBuf[0], event->data.size);
-								break;
-							}
-							case MOUSE_REPORT_ID:{	//鼠标事件OUT事务一般没有
-								app_printf_hex(&DataRecvBuf[0], event->data.size);
-								break;
-							}
-							case 0XAA:{	//2.4G强制广播
-								if((DataRecvBuf[0] == 0XAA) && (DataRecvBuf[1] == 0XAA)  && (DataRecvBuf[2] == 0XAA)  && (DataRecvBuf[3] == 0XAA)){
-									User_Init_2P4G();
-								}
-								USB_SendData(ConfigDescriptor.ep_ctl[EP_CTL_IDX_GET(EP_CTL_IN)].ep, DataRecvBuf, ConfigDescriptor.ep_ctl[EP_CTL_IDX_GET(EP_CTL_IN)].mps, 0);
-								break;
-							}
 							default:{
 								log_printf("KB RECV[%d]: ", event->data.size - 1);
 								break;

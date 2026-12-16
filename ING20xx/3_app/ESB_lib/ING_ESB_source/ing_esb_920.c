@@ -1301,7 +1301,7 @@ ingesb_status_t ingesb_switch_to_BLE(void)
 
     comm_mode = MODE_BLE;
     comm_esb_stop();
-    btstack_reset();
+//    btstack_reset();
     return INGESB_SUCCESS;
 }
 

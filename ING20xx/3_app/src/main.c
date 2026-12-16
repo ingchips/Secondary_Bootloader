@@ -274,7 +274,7 @@ uintptr_t app_main()
 	
 	app_power_on_init();
 
-    platform_config(PLATFORM_CFG_POWER_SAVING, PLATFORM_CFG_ENABLE);
+    platform_config(PLATFORM_CFG_POWER_SAVING, PLATFORM_CFG_DISABLE);
     platform_config(PLATFORM_CFG_LL_DBG_FLAGS, 0x10);
 
     trace_rtt_init(&trace_ctx);

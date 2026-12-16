@@ -12,10 +12,7 @@
 #include "btstack_mt.h"
 #include "port_gen_os_driver.h"
 
-#include "ing_2p4g_920_rom.h"
-#include "app_24g.h"
 #include "app_mode.h"
-#include "app_storage.h"
 #include "app_main.h"
 
 #define GEN_OS          ((const gen_os_driver_t *)platform_get_gen_os_driver())
@@ -53,17 +50,17 @@ void cmd_help(const char *param)
 
 void cmd_switch_to_ble(const char *param)
 {
-    app_mode_switch_to_mode(APP_MODE_BLE, BLE_CHANNEL_1);
+
 }
 
 void cmd_switch_to_24g(const char *param)
 {
-    app_mode_switch_to_mode(APP_MODE_24G, BLE_CHANNEL_INVALID);
+    app_mode_switch(APP_MODE_24G);
 }
 
 void cmd_switch_to_USB(const char *param)
 {
-    app_mode_switch_to_mode(APP_MODE_USB, BLE_CHANNEL_INVALID);
+    app_mode_switch(APP_MODE_USB);
 }
 
 

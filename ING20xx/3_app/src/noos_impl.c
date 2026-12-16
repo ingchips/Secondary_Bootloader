@@ -232,25 +232,12 @@ ADDITIONAL_ATTRIBUTE static void idle_process(struct simple_queue *q)  // Mainlo
     }
 }
 
-uint8_t mode = 0;
+/* ROM startup must deliver HCI_STATE_WORKING before the demo takes over. */
+static uint8_t is_bare;
 
-static void bare_process()
+void noos_set_bare(uint8_t enable)
 {
-	if(app_mode_get() == APP_MODE_USB)
-	{
-
-		while(1)
-		{
-		
-		}
-	}
-	else
-	{
-		while(1)
-		{
-		
-		}
-	}
+    is_bare = enable;
 }
 
 // return 0 if msg received; otherwise failed (timeout)
@@ -258,9 +245,9 @@ ADDITIONAL_ATTRIBUTE static int queue_recv_msg(gen_handle_t queue, void *msg)
 {
     uint32_t irq_mask;
 	
-	if(app_mode_get() != APP_MODE_BLE)
+	if (is_bare)
 	{
-		bare_process();
+        app_mode_run();
 		return -1;
 	}
 

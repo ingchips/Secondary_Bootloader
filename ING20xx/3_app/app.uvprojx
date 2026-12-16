@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>.\src;.\src\IAP;sdk/bundles/rom/inc;sdk/bundles/rom/inc/os;sdk/src/BSP;sdk/src/FWlib;sdk/src/StartUP/ing20;sdk/src/Tools;sdk/src;.\ESB_lib\ING_ESB_source;.\ESB_lib\ING_ESB_source\regs;.\Lib</IncludePath>
+              <IncludePath>.\src;.\src\IAP;.\src\bsp;sdk/bundles/rom/inc;sdk/bundles/rom/inc/os;sdk/src/BSP;sdk/src/FWlib;sdk/src/StartUP/ing20;sdk/src/Tools;sdk/src;.\ESB_lib\ING_ESB_source;.\ESB_lib\ING_ESB_source\regs;.\Lib</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -403,6 +403,26 @@
               <FileName>app_main.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\src\app_main.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_mode.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\app_mode.c</FilePath>
+            </File>
+            <File>
+              <FileName>uart_console.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\uart_console.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_esb.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\app_esb.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_usb_hid_iap.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\bsp\bsp_usb_hid_iap.c</FilePath>
             </File>
           </Files>
         </Group>

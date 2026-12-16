@@ -4,6 +4,7 @@
 #include "gap.h"
 #include "btstack_event.h"
 #include "btstack_defines.h"
+#include "app_mode.h"
 
 // GATT characteristic handles
 #include "../data/gatt.const"
@@ -93,8 +94,9 @@ static void user_packet_handler(uint8_t packet_type, uint16_t channel, const uin
     case BTSTACK_EVENT_STATE:
         if (btstack_event_state_get_state(packet) != HCI_STATE_WORKING)
             break;
-        gap_set_adv_set_random_addr(0, rand_addr);
-        setup_adv();
+		app_mode_init();
+//        gap_set_adv_set_random_addr(0, rand_addr);
+//        setup_adv();
         break;
 
     case HCI_EVENT_COMMAND_COMPLETE:
