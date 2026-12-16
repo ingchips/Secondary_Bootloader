@@ -53,7 +53,77 @@ __heap_limit
 
 __Vectors       DCD     __initial_sp              ; Top of Stack
                 DCD     Reset_Handler             ; Reset Handler
-
+                DCD     Override_Handler          ; NMI Handler
+                DCD     Override_Handler          ; Hard Fault Handler
+                DCD     Override_Handler          ; MPU Fault Handler
+                DCD     Override_Handler          ; Bus Fault Handler
+                DCD     Override_Handler          ; Usage Fault Handler
+                DCD     0                         ; Reserved
+                DCD     0                         ; Reserved
+                DCD     0                         ; Reserved
+                DCD     0                         ; Reserved
+                DCD     Override_Handler          ; SVCall Handler
+                DCD     Override_Handler          ; Debug Monitor Handler
+                DCD     0                         ; Reserved
+                DCD     Override_Handler          ; PendSV Handler
+                DCD     Override_Handler          ; SysTick Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                DCD     Override_Handler
+                
 __Vectors_End
 
 __Vectors_Size  EQU     __Vectors_End - __Vectors
@@ -82,6 +152,35 @@ Reset_Handler   PROC
 
                 ALIGN
 
+Override_Handler PROC
+                IMPORT  ESB_UserHandler
+
+                ; int irq = SCB->ICSR & SCB_ICSR_VECTACTIVE_Msk;
+                LDR     r0, =0xE000ED04
+                LDR     r1, [r0]
+                BFC     r1,#9,#23
+
+                ; if (irq > 15) call UserHandler; else call default
+                CMP     r1, #0x0F
+                BGT     CALL_USER_ISR
+
+                ; TODO: response Exception
+
+                ; continue to call Exception handle function from platform
+                ; f_irq_handler isr = (f_irq_handler)io_read(PLATFORM_NVIC_VECT + irq * 4);
+                ; take ING20xx for example,start address of interrupt vector table of platfrom is 0x2000
+                LDR     r0, =0x0002000
+                LDR     r0, [r0, r1, LSL #2]
+                BX      r0
+
+CALL_USER_ISR
+                MOV     r0, r1
+;                LDR     r1, =0x00003de5
+                LDR     r1, =ESB_UserHandler
+                BX      r1
+
+				ENDP
+					
 main            PROC
                 EXPORT  main
                 IMPORT  app_main

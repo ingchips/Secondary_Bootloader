@@ -7,6 +7,7 @@
 #include "task.h"
 #include "trace.h"
 #include "app_main.h"
+#include "ing_esb_920.h"
 
 static uint32_t cb_hard_fault(hard_fault_info_t *info, void *_)
 {
@@ -225,6 +226,8 @@ static void setup_pll_clk_and_sleep_para(void)
 
 uintptr_t app_main()
 {
+    esb_init_dual_mode();
+	
 #ifdef PLATFORM_IN_ROM
     platform_rom_hotfix();
     platform_rom_hotfix_using_fpb();
