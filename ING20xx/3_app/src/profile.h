@@ -40,6 +40,8 @@
     #define _RAM_CODE_
 #endif
 
+#define SET_REG_BIT(reg, bit_offset)  *(reg) |= 1 << (bit_offset)
+
 uint32_t setup_profile(void *data, void *user_data);
 
 void noos_set_bare(uint8_t enable);

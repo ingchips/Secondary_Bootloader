@@ -4,7 +4,6 @@
 #include "bsp_usb_hid_iap.h"
 #include "platform_api.h"
 #include "uart_console.h"
-#include "profile.h"
 
 #define USB_SUSPEND_WFI_DELAY_US 2000000u
 
@@ -13,6 +12,8 @@ static app_mode_e requested_mode = APP_MODE_USB;
 static uint8_t break_loop = 0;
 static volatile uint8_t usb_suspended;
 static volatile uint64_t usb_suspend_since_us;
+
+static uint8_t is_lowpower = 0;
 
 static void app_mode_usb_event(uint8_t event)
 {
@@ -77,7 +78,6 @@ _RAM_CODE_ static void esb_wfi(void)
 	io_write(reg, t);
 }
 
-
 app_mode_e app_mode_get(void)
 {
     return current_mode;
@@ -116,7 +116,7 @@ void app_mode_switch(app_mode_e mode)
 void app_mode_init(void)
 {
     bsp_usb_evt_handler_register(app_mode_usb_event);
-	current_mode = APP_MODE_USB;
+	current_mode = APP_MODE_24G;
 	if(current_mode == APP_MODE_USB)
 	{
 		bsp_usb_init();
@@ -128,6 +128,26 @@ void app_mode_init(void)
 		app_esb_start();
 		noos_set_bare(1);
 	}
+}
+
+static uint8_t deepsleep_to_send_flag = 0;
+static void radio_deepsleep_send()
+{
+	platform_printf("timer\n");
+	deepsleep_to_send_flag = 1;
+	platform_set_timer(radio_deepsleep_send, 500000 / 625);
+}
+
+void app_lowpower_enable(void)
+{
+	platform_printf("enable lowpoer_enable\n");
+	is_lowpower = 1;
+	platform_set_timer(radio_deepsleep_send, 500000 / 625);
+}
+
+uint8_t app_is_lowpower()
+{
+	return is_lowpower;
 }
 
 void app_mode_run(void)
@@ -151,13 +171,33 @@ void app_mode_run(void)
 	{
 		for (;;)
 		{
+			if(deepsleep_to_send_flag == 1)
+			{
+				ingesb_work_state_t state;
+				deepsleep_to_send_flag = 0;
+                ingesb_get_state(&state);
+                if (state == INGESB_STATE_IDLE)
+                {
+                    ingesb_lle_init_patch();          // 初始化无线硬件通道
+                    app_esb_send_test();
+					platform_printf("send data\n");
+                }
+				
+			}
 			loop_uart_console();
 			app_esb_poll();
-			esb_wfi();
 			if(break_loop)
 			{
 				break_loop = 0;
 				break;
+			}
+			if(is_lowpower)
+			{
+				break;
+			}
+			else
+			{
+				esb_wfi();
 			}
 		}
 	}

@@ -63,6 +63,11 @@ void cmd_switch_to_USB(const char *param)
     app_mode_switch(APP_MODE_USB);
 }
 
+void cmd_lowpower(const char *param)
+{
+    app_lowpower_enable();
+}
+
 
 // void cmd_cflashw(const char *param)
 // {
@@ -96,6 +101,11 @@ static cmd_t cmds[] =
         .cmd = "24g",
         .handler = cmd_switch_to_24g,
     },
+    {
+        .cmd = "lp",
+        .handler = cmd_lowpower,
+    },
+	
 	
 	// {
 	// 	.cmd = "cflash_w",

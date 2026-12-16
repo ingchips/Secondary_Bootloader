@@ -9,6 +9,7 @@
 #include "app_main.h"
 #include "ing_esb_920.h"
 #include "uart_console.h"
+#include "app_esb.h"
 
 static uint32_t cb_hard_fault(hard_fault_info_t *info, void *_)
 {
@@ -110,6 +111,8 @@ uint32_t on_deep_sleep_wakeup(void *dummy, void *user_data)
     (void)(dummy);
     (void)(user_data);
     setup_peripherals();
+	
+	platform_printf("wakeup\n");
     return 0;
 }
 
@@ -126,12 +129,14 @@ _RAM_CODE_ uint32_t query_deep_sleep_allowed(void *dummy, void *user_data)
 //    }
 
     /*在 COM_SLEEP 的状态下每100ms会唤醒一次键盘，然后发送一笔数据，当检测到2.4G将这一包数据发送完成之后，则会再次进入休眠*/
-//    if(app_24g_is_idle() == 0) //当有任务忙的时候，系统不会进入睡眠状态；
-//    {
-//        return 0;
-//    }
+    if(app_24g_is_idle() == 0) //当有任务忙的时候，系统不会进入睡眠状态；
+    {
+        return 0;
+    }
 
 	app_sys_sleep_prepare();
+	
+	platform_printf("sleep\n");
 
     // 等待串口fifo数据发送完成后才会休眠
     while (apUART_Check_TXFIFO_EMPTY(PRINT_PORT) == 0);
@@ -274,7 +279,7 @@ uintptr_t app_main()
 	
 	app_power_on_init();
 
-    platform_config(PLATFORM_CFG_POWER_SAVING, PLATFORM_CFG_DISABLE);
+    platform_config(PLATFORM_CFG_POWER_SAVING, PLATFORM_CFG_ENABLE);
     platform_config(PLATFORM_CFG_LL_DBG_FLAGS, 0x10);
 
     trace_rtt_init(&trace_ctx);

@@ -6,5 +6,8 @@
 ingesb_status_t app_esb_start(void);
 void app_esb_stop(void);
 void app_esb_poll(void);
+void ingesb_lle_init_patch(void);
+void app_esb_send_test(void);
+uint8_t app_24g_is_idle(void);
 
 #endif

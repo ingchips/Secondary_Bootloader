@@ -1,5 +1,6 @@
 #include "app_esb.h"
 #include "platform_api.h"
+#include "profile.h"
 
 static INGESB_Config_t config = {
     .Mode = MODE_PTX,
@@ -54,6 +55,27 @@ ingesb_status_t app_esb_start(void)
     return status;
 }
 
+static ingesb_work_state_t app_24g_idle_detect(void)
+{
+    ingesb_work_state_t state = INGESB_STATE_IDLE;
+    ingesb_status_t status = ingesb_get_state(&state);
+    return state;
+}
+
+uint8_t app_24g_is_idle(void)
+{
+    if (ing_ble_esb_state_get() == MODE_ESB)
+    {
+        return app_24g_idle_detect() == INGESB_STATE_IDLE ? 1 : 0;
+    }
+    return 1;
+}
+
+void app_esb_send_test(void)
+{
+    ingesb_start_tx(test_packet);
+}
+
 void app_esb_stop(void)
 {
 	initialized = 0;
@@ -68,4 +90,17 @@ void app_esb_poll(void)
         tx_done = 0;
         platform_printf("2.4G TX complete\r\n");
     }
+}
+
+#define INGESB_CHECK_FULL_ACTIVE()                                                                 \
+    if (((io_read(AON2_CTRL_BASE + 0x54) >> 12) & 0xF) != 0x2)                                     \
+    {                                                                                              \
+        SET_REG_BIT(((volatile uint32_t *)(AON2_CTRL_BASE + 0x84)), 1);                            \
+        while (((io_read(AON2_CTRL_BASE + 0x54) >> 12) & 0xF) != 0x2)                              \
+            ;                                                                                      \
+    }
+void ingesb_lle_init_patch(void)
+{
+    INGESB_CHECK_FULL_ACTIVE();
+    ingesb_lle_init();
 }

@@ -213,7 +213,16 @@ static int queue_send_msg(gen_handle_t queue, void *msg)
 
 ADDITIONAL_ATTRIBUTE static void idle_process(struct simple_queue *q)  // Mainloop
 {
-    if(app_main_loop() == 0)
+	uint32_t ret = 0;
+	if(app_mode_get() == APP_MODE_BLE)
+	{
+		ret = app_main_loop();
+	}
+	else
+	{
+		app_mode_run();
+	}
+    if(ret == 0)
     {
         uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing((uint32_t)-1);
         if (cycles < 100) return;
@@ -245,7 +254,7 @@ ADDITIONAL_ATTRIBUTE static int queue_recv_msg(gen_handle_t queue, void *msg)
 {
     uint32_t irq_mask;
 	
-	if (is_bare)
+	if (is_bare && !app_is_lowpower())
 	{
         app_mode_run();
 		return -1;
