@@ -8,6 +8,7 @@
 #include "trace.h"
 #include "app_main.h"
 #include "ing_esb_920.h"
+#include "uart_console.h"
 
 static uint32_t cb_hard_fault(hard_fault_info_t *info, void *_)
 {
@@ -48,6 +49,28 @@ int fputc(int ch, FILE *f)
     return ch;
 }
 
+uint32_t uart_isr(void *user_data)
+{
+    uint32_t status;
+
+    while(1)
+    {
+        status = apUART_Get_all_raw_int_stat(APB_UART0);
+        if (status == 0)
+            break;
+
+        APB_UART0->IntClear = status;
+
+        while (apUART_Check_RXFIFO_EMPTY(APB_UART0) != 1)
+        {
+            char c = APB_UART0->DataRead;
+            console_rx_data(&c, 1);
+//            log_printf("%c ", c);
+        }
+    }
+    return 0;
+}
+
 void config_uart(uint32_t freq, uint32_t baud)
 {
     UART_sStateStruct config;
@@ -66,7 +89,8 @@ void config_uart(uint32_t freq, uint32_t baud)
     config.ClockFrequency    = freq;
     config.BaudRate          = baud;
 
-    apUART_Initialize(PRINT_PORT, &config, 0);
+    apUART_Initialize(PRINT_PORT, &config, (1 << bsUART_RECEIVE_INTENAB) | (1 << bsUART_TIMEOUT_INTENAB));
+    platform_set_irq_callback(PLATFORM_CB_IRQ_UART0, uart_isr, NULL);
 }
 
 void setup_peripherals(void)

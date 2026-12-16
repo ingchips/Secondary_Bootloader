@@ -7,6 +7,7 @@
 #include "platform_api.h"
 #include "app_main.h"
 #include "profile.h"
+#include "app_mode.h"
 
 #ifndef ADDITIONAL_ATTRIBUTE
 #define ADDITIONAL_ATTRIBUTE
@@ -231,10 +232,37 @@ ADDITIONAL_ATTRIBUTE static void idle_process(struct simple_queue *q)  // Mainlo
     }
 }
 
+uint8_t mode = 0;
+
+static void bare_process()
+{
+	if(app_mode_get() == APP_MODE_USB)
+	{
+
+		while(1)
+		{
+		
+		}
+	}
+	else
+	{
+		while(1)
+		{
+		
+		}
+	}
+}
+
 // return 0 if msg received; otherwise failed (timeout)
 ADDITIONAL_ATTRIBUTE static int queue_recv_msg(gen_handle_t queue, void *msg)
 {
     uint32_t irq_mask;
+	
+	if(app_mode_get() != APP_MODE_BLE)
+	{
+		bare_process();
+		return -1;
+	}
 
     platform_controller_run();
 
