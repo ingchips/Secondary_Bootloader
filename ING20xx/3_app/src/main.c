@@ -10,6 +10,7 @@
 #include "ing_esb_920.h"
 #include "uart_console.h"
 #include "app_esb.h"
+#include "app_pm.h"
 
 static uint32_t cb_hard_fault(hard_fault_info_t *info, void *_)
 {
@@ -106,49 +107,6 @@ uint32_t on_lle_init(void *dummy, void *user_data)
     return 0;
 }
 
-uint32_t on_deep_sleep_wakeup(void *dummy, void *user_data)
-{
-    (void)(dummy);
-    (void)(user_data);
-    setup_peripherals();
-	
-	platform_printf("wakeup\n");
-    return 0;
-}
-
-_RAM_CODE_ uint32_t query_deep_sleep_allowed(void *dummy, void *user_data)
-{
-//    if(mode_obs.current_mode == APP_MODE_USB) // USB 模式下的二级休眠是降频进入 WFI
-//    {
-//        return 0;
-//    }
-
-//    if(!app_low_power_enable()) // 其余模式没有使能休眠也是降频进入 WFI
-//    {
-//        return 0;
-//    }
-
-    /*在 COM_SLEEP 的状态下每100ms会唤醒一次键盘，然后发送一笔数据，当检测到2.4G将这一包数据发送完成之后，则会再次进入休眠*/
-    if(app_24g_is_idle() == 0) //当有任务忙的时候，系统不会进入睡眠状态；
-    {
-        return 0;
-    }
-
-	app_sys_sleep_prepare();
-	
-	platform_printf("sleep\n");
-
-    // 等待串口fifo数据发送完成后才会休眠
-    while (apUART_Check_TXFIFO_EMPTY(PRINT_PORT) == 0);
-    while (apUART_Check_BUSY(PRINT_PORT) == 1);
-
-    GIO_EnableRetentionGroupB(1);						//锁存IO
-    GIO_EnableRetentionGroupA(1);
-
-    // TODO: 如果现在不允许深度睡眠则返回 0，进入 IDLE; 否则允许深度睡眠
-    return PLATFORM_ALLOW_DEEP_SLEEP | PLATFORM_ALLOW_BLE_ONLY_SLEEP;
-}
-
 trace_rtt_t trace_ctx = {0};
 
 
@@ -206,10 +164,13 @@ static const platform_evt_cb_table_t evt_cb_table =
             .f = on_lle_init,
         },
         [PLATFORM_CB_EVT_ON_DEEP_SLEEP_WAKEUP] = {
-            .f = (f_platform_evt_cb)on_deep_sleep_wakeup,
+            .f = (f_platform_evt_cb)app_pm_on_deep_sleep_wakeup,
         },
         [PLATFORM_CB_EVT_QUERY_DEEP_SLEEP_ALLOWED] = {
-            .f = query_deep_sleep_allowed,
+            .f = app_pm_query_deep_sleep_allowed,
+        },
+        [PLATFORM_CB_EVT_BEFORE_DEEP_SLEEP] = {
+            .f = app_pm_before_deep_sleep,
         },
         [PLATFORM_CB_EVT_PUTC] = {
             .f = (f_platform_evt_cb)cb_putc,
@@ -278,7 +239,9 @@ uintptr_t app_main()
     setup_peripherals();
 	
 	app_power_on_init();
+    app_pm_init();
 
+    platform_config(PLATFORM_CFG_ALWAYS_CALL_WAKEUP, PLATFORM_CFG_ENABLE);
     platform_config(PLATFORM_CFG_POWER_SAVING, PLATFORM_CFG_ENABLE);
     platform_config(PLATFORM_CFG_LL_DBG_FLAGS, 0x10);
 

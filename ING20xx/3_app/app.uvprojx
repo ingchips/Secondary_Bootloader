@@ -420,6 +420,11 @@
               <FilePath>.\src\app_esb.c</FilePath>
             </File>
             <File>
+              <FileName>app_pm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\app_pm.c</FilePath>
+            </File>
+            <File>
               <FileName>bsp_usb_hid_iap.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\src\bsp\bsp_usb_hid_iap.c</FilePath>
