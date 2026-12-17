@@ -22,6 +22,7 @@ typedef struct
     uint32_t wakeup_aborted_cnt;
     uint32_t aborted_unprepared_cnt;
     uint32_t ble_only_wakeup_cnt;
+    uint32_t short_window_skip_cnt;
     uint8_t  last_wakeup_mode;
 } app_pm_stats_t;
 

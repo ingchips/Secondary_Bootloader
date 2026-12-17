@@ -18,5 +18,7 @@ uint8_t app_mode_switch_pending(void);
 void app_lowpower_enable(void);
 void app_lowpower_disable(void);
 uint8_t app_is_lowpower(void);
+void app_mode_print_stats(void);
+void app_mode_test_short_window(void);
 
 #endif

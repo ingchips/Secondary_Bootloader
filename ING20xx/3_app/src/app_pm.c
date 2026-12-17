@@ -191,9 +191,16 @@ void app_pm_try_sleep(uint32_t max_cycles, uint8_t has_armed_wakeup_irq, f_noos_
     if (app_pm_can_deep_sleep())
     {
         int r = noos_enter_platform_sleep(max_cycles, can_sleep);
-        if (r == 1 && has_armed_wakeup_irq)
+        if (r == 1)
         {
-            app_pm_lowfreq_wfi(can_sleep);
+            if (has_armed_wakeup_irq)
+            {
+                app_pm_lowfreq_wfi(can_sleep);
+            }
+            else
+            {
+                pm_stats.short_window_skip_cnt++;
+            }
         }
         return;
     }

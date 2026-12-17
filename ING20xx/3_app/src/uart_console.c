@@ -38,9 +38,12 @@ static void tx_data(const char *d, const uint16_t len);
 
 static const char help[] =  "commands:\n"
                             "h/?                      show this\n"
-							"blech                    cmd_switch_to_ble\n"
+							"ble                      cmd_switch_to_ble\n"
 							"usb                      cmd_switch_to_usb\n"
 							"24g                      cmd_switch_to_24g\n"
+                            "lp                       enable 2.4G lowpower\n"
+                            "stat                     show PM/LP stats\n"
+                            "short                    test short-window (<100 cycles) guard\n"
                             ;
 
 void cmd_help(const char *param)
@@ -67,7 +70,20 @@ void cmd_switch_to_USB(const char *param)
 
 void cmd_lowpower(const char *param)
 {
+    (void)param;
     app_lowpower_enable();
+}
+
+void cmd_stat(const char *param)
+{
+    (void)param;
+    app_mode_print_stats();
+}
+
+void cmd_short(const char *param)
+{
+    (void)param;
+    app_mode_test_short_window();
 }
 
 
@@ -106,6 +122,14 @@ static cmd_t cmds[] =
     {
         .cmd = "lp",
         .handler = cmd_lowpower,
+    },
+    {
+        .cmd = "stat",
+        .handler = cmd_stat,
+    },
+    {
+        .cmd = "short",
+        .handler = cmd_short,
     },
 	
 	

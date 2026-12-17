@@ -11,6 +11,12 @@
 #define LP_PERIOD_US             500000u
 #define LP_PERIOD_SLOTS          (LP_PERIOD_US / 625u)
 #define LP_MAX_SLEEP_US          60000000ull
+#define LP_SHORT_TEST_US         2000u
+
+/* Stage 1A control baseline: skip ESB init/TX, verify pure Platform in-place deep sleep. */
+#ifndef APP_STAGE1A_NO_RF
+#define APP_STAGE1A_NO_RF        1
+#endif
 
 static app_mode_e current_mode = APP_MODE_INVALID;
 static volatile app_mode_e pending_mode = APP_MODE_INVALID;
@@ -21,6 +27,9 @@ static uint8_t is_lowpower = 0;
 static volatile uint8_t lp_timer_armed = 0;
 static volatile uint8_t deepsleep_to_send_flag = 0;
 static uint64_t next_lp_deadline_us = 0;
+static uint64_t last_lp_tick_us = 0;
+static uint32_t lp_tick_cnt = 0;
+static uint32_t last_lp_delta_us = 0;
 
 static void app_usb_run(void);
 static void app_24g_run(void);
@@ -104,15 +113,18 @@ static void radio_deepsleep_send(void)
 
 void app_lowpower_enable(void)
 {
+    uint64_t now;
     if (current_mode != APP_MODE_24G || is_lowpower)
     {
         return;
     }
-    platform_printf("enable lowpower\r\n");
+    now = platform_get_us_time();
+    platform_printf("enable lowpower (no_rf=%d)\r\n", APP_STAGE1A_NO_RF);
     is_lowpower = 1;
     lp_timer_armed = 1;
     deepsleep_to_send_flag = 0;
-    next_lp_deadline_us = platform_get_us_time() + LP_PERIOD_US;
+    last_lp_tick_us = now;
+    next_lp_deadline_us = now + LP_PERIOD_US;
     platform_set_timer(radio_deepsleep_send, LP_PERIOD_SLOTS);
     app_pm_unlock(PM_LOCK_USER_ACTIVE);
 }
@@ -175,7 +187,9 @@ static void app_mode_apply_switch(app_mode_e target)
     if (current_mode == APP_MODE_24G)
     {
         app_pm_lock(PM_LOCK_USER_ACTIVE);
+#if !APP_STAGE1A_NO_RF
         platform_printf("2.4G start : %d\r\n", app_esb_start());
+#endif
         noos_set_bare_entry(app_24g_run);
     }
     else if (current_mode == APP_MODE_USB)
@@ -272,17 +286,23 @@ static void app_24g_run(void)
             continue;
         }
 
-        /* Step 2: real-time 2.4G work. */
+        /* Step 2: real-time 2.4G work (Stage 1A no-RF: plain RAM counter only). */
         if (deepsleep_to_send_flag)
         {
-            ingesb_work_state_t state;
+            uint64_t now = platform_get_us_time();
             deepsleep_to_send_flag = 0;
+            last_lp_delta_us = (uint32_t)(now - last_lp_tick_us);
+            last_lp_tick_us = now;
+            lp_tick_cnt++;
+#if !APP_STAGE1A_NO_RF
+            ingesb_work_state_t state;
             ingesb_get_state(&state);
             if (state == INGESB_STATE_IDLE)
             {
                 ingesb_lle_init_patch();
                 app_esb_send_test();
             }
+#endif
         }
 
         if (!app_24g_is_idle() || app_esb_has_pending_evt() || uart_console_has_pending())
@@ -322,6 +342,57 @@ static void app_24g_run(void)
             app_pm_lowfreq_wfi(can_24g_sleep);
         }
     }
+}
+
+void app_mode_print_stats(void)
+{
+    const app_pm_stats_t *s = app_pm_get_stats();
+    platform_printf("stat: tick=%lu delta=%luus before=%lu normal=%lu abort=%lu unprep=%lu short_skip=%lu mode=%u locks=0x%lx\r\n",
+                    (unsigned long)lp_tick_cnt,
+                    (unsigned long)last_lp_delta_us,
+                    (unsigned long)s->before_cnt,
+                    (unsigned long)s->wakeup_normal_cnt,
+                    (unsigned long)s->wakeup_aborted_cnt,
+                    (unsigned long)s->aborted_unprepared_cnt,
+                    (unsigned long)s->short_window_skip_cnt,
+                    (unsigned)s->last_wakeup_mode,
+                    (unsigned long)app_pm_get_locks());
+}
+
+/* Stage 1A check: short deadline (<100 cycles) with no MSS timer must not hang in WFI. */
+void app_mode_test_short_window(void)
+{
+    uint64_t start;
+    uint64_t deadline;
+    uint32_t loops = 0;
+
+    if (current_mode != APP_MODE_24G)
+    {
+        return;
+    }
+
+    app_lowpower_disable();
+    app_pm_unlock(PM_LOCK_USER_ACTIVE);
+
+    start = platform_get_us_time();
+    deadline = start + LP_SHORT_TEST_US;
+    while (platform_get_us_time() < deadline)
+    {
+        uint64_t now = platform_get_us_time();
+        if (now >= deadline)
+        {
+            break;
+        }
+        uint32_t cycles = (uint32_t)(((deadline - now) * 32768ull) / 1000000ull);
+        app_pm_try_sleep(cycles, 0u, can_24g_sleep);
+        loops++;
+    }
+
+    app_pm_lock(PM_LOCK_USER_ACTIVE);
+    platform_printf("short ok: elapsed=%luus loops=%lu short_skip=%lu\r\n",
+                    (unsigned long)(platform_get_us_time() - start),
+                    (unsigned long)loops,
+                    (unsigned long)app_pm_get_stats()->short_window_skip_cnt);
 }
 
 static void app_ble_idle(void)
