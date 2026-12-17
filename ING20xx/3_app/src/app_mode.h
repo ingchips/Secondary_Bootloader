@@ -12,10 +12,11 @@ typedef enum
 } app_mode_e;
 
 app_mode_e app_mode_get(void);
-void app_mode_switch(app_mode_e mode);
-void app_mode_run(void);
-void app_mode_init();
-uint8_t app_is_lowpower();
+void app_mode_init(void);
+void app_mode_request_switch(app_mode_e mode);
+uint8_t app_mode_switch_pending(void);
 void app_lowpower_enable(void);
+void app_lowpower_disable(void);
+uint8_t app_is_lowpower(void);
 
 #endif

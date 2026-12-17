@@ -2,6 +2,7 @@
 #define APP_PM_H
 
 #include <stdint.h>
+#include "noos_impl.h"
 
 typedef enum
 {
@@ -29,6 +30,8 @@ void app_pm_lock(uint32_t mask);
 void app_pm_unlock(uint32_t mask);
 uint32_t app_pm_get_locks(void);
 uint8_t app_pm_can_deep_sleep(void);
+void app_pm_lowfreq_wfi(f_noos_can_sleep_cb can_wfi);
+void app_pm_try_sleep(uint32_t max_cycles, uint8_t has_armed_wakeup_irq, f_noos_can_sleep_cb can_sleep);
 void app_pm_post_sleep_check(void);
 const app_pm_stats_t *app_pm_get_stats(void);
 

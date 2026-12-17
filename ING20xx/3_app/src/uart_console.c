@@ -55,12 +55,14 @@ void cmd_switch_to_ble(const char *param)
 
 void cmd_switch_to_24g(const char *param)
 {
-    app_mode_switch(APP_MODE_24G);
+    (void)param;
+    app_mode_request_switch(APP_MODE_24G);
 }
 
 void cmd_switch_to_USB(const char *param)
 {
-    app_mode_switch(APP_MODE_USB);
+    (void)param;
+    app_mode_request_switch(APP_MODE_USB);
 }
 
 void cmd_lowpower(const char *param)
@@ -203,6 +205,11 @@ void uart_console_start(void)
         NULL,
         1024,
         GEN_TASK_PRIORITY_LOW);
+}
+
+uint8_t uart_console_has_pending(void)
+{
+    return loop_console_flag ? 1u : 0u;
 }
 
 void loop_uart_console(void)

@@ -44,8 +44,6 @@
 
 uint32_t setup_profile(void *data, void *user_data);
 
-void noos_set_bare(uint8_t enable);
-
 #endif
 
 

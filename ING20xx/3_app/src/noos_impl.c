@@ -5,9 +5,7 @@
 #include "ingsoc.h"
 #include "port_gen_os_driver.h"
 #include "platform_api.h"
-#include "app_main.h"
-#include "profile.h"
-#include "app_mode.h"
+#include "noos_impl.h"
 
 #ifndef ADDITIONAL_ATTRIBUTE
 #define ADDITIONAL_ATTRIBUTE
@@ -22,6 +20,11 @@ static void *host_param = NULL;
 static int handle_cnt = 0;
 static uint32_t saved_primask;
 static unsigned int_lock_cnt;
+static volatile uint8_t g_ctrl_pending = 0;
+static struct simple_queue *g_host_queue = NULL;
+static f_noos_bare_entry g_bare_entry = NULL;
+static f_noos_idle_cb g_ble_idle_cb = NULL;
+static f_noos_post_sleep_cb g_post_sleep_cb = NULL;
 
 ADDITIONAL_ATTRIBUTE static void enter_critical(void)
 {
@@ -174,6 +177,10 @@ static gen_handle_t queue_create(int len, int item_size)
     q->item_size = item_size;
     q->read_pos = 0;
     q->write_pos = 0;
+    if (g_host_queue == NULL)
+    {
+        g_host_queue = q;
+    }
     return (gen_handle_t)q;
 }
 
@@ -211,80 +218,105 @@ static int queue_send_msg(gen_handle_t queue, void *msg)
 #define portNVIC_SYSTICK_INT_BIT			( 1UL << 1UL )
 
 
-ADDITIONAL_ATTRIBUTE static void idle_process(struct simple_queue *q)  // Mainloop
+void noos_set_bare_entry(f_noos_bare_entry entry)
 {
-	uint32_t ret = 0;
-	if(app_mode_get() == APP_MODE_BLE)
-	{
-		ret = app_main_loop();
-	}
-	else
-	{
-		app_mode_run();
-	}
-    if(ret == 0)
-    {
-        uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing((uint32_t)-1);
-        if (cycles < 100) return;
-		
-		/* An ISR or app_main_loop() may have queued work since the earlier empty check. */
-        enter_critical();
-        if(q->msg_cnt > 0) 
-		{
-			leave_critical();
-			return;
-		}
-        platform_pre_sleep_processing();
-        platform_post_sleep_processing();
-        leave_critical();
-        platform_os_idle_resumed_hook();
-    }
+    g_bare_entry = entry;
 }
 
-/* ROM startup must deliver HCI_STATE_WORKING before the demo takes over. */
-static uint8_t is_bare;
-
-void noos_set_bare(uint8_t enable)
+void noos_set_ble_idle_cb(f_noos_idle_cb cb)
 {
-    is_bare = enable;
+    g_ble_idle_cb = cb;
+}
+
+void noos_set_post_sleep_cb(f_noos_post_sleep_cb cb)
+{
+    g_post_sleep_cb = cb;
+}
+
+uint8_t noos_has_pending_host_msg(void)
+{
+    return (g_host_queue != NULL && g_host_queue->msg_cnt > 0) ? 1u : 0u;
+}
+
+ADDITIONAL_ATTRIBUTE void noos_platform_maintenance(void)
+{
+    g_ctrl_pending = 0;
+    platform_controller_run();
+}
+
+ADDITIONAL_ATTRIBUTE int noos_enter_platform_sleep(uint32_t max_cycles, f_noos_can_sleep_cb can_sleep)
+{
+    uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing(max_cycles);
+    if (cycles < 100u)
+    {
+        return 1;
+    }
+
+    enter_critical();
+    if (noos_has_pending_host_msg() || g_ctrl_pending || (can_sleep && !can_sleep()))
+    {
+        leave_critical();
+        return -1;
+    }
+    platform_pre_sleep_processing();
+    platform_post_sleep_processing();
+    if (g_post_sleep_cb != NULL)
+    {
+        g_post_sleep_cb();
+    }
+    leave_critical();
+    platform_os_idle_resumed_hook();
+    return 0;
 }
 
 // return 0 if msg received; otherwise failed (timeout)
 ADDITIONAL_ATTRIBUTE static int queue_recv_msg(gen_handle_t queue, void *msg)
 {
-    uint32_t irq_mask;
-	
-	if (is_bare && !app_is_lowpower())
-	{
-        app_mode_run();
-		return -1;
-	}
-
-    platform_controller_run();
-
     struct simple_queue *q = (struct simple_queue *)queue;
-    if (q->msg_cnt <= 0)
+    uint32_t irq_mask;
+
+    /* Always dequeue pending Host messages first so bare-mode short-yield drains cleanly. */
+    if (q->msg_cnt > 0)
     {
-        idle_process(q);
+        irq_mask = __get_PRIMASK();
+        __disable_irq();
+        memcpy(msg, q->data + (size_t)q->read_pos * q->item_size, q->item_size);
+#if NOOS_QUEUE_POWER_OF_TWO
+        q->read_pos = (q->read_pos + 1) & q->last_pos;
+#else
+        if (++q->read_pos > q->last_pos) q->read_pos = 0;
+#endif
+        q->msg_cnt--;
+        __set_PRIMASK(irq_mask);
+        return 0;
+    }
+
+    if (g_bare_entry != NULL)
+    {
+        g_bare_entry();
         return -1;
     }
 
-    irq_mask = __get_PRIMASK();
-    __disable_irq();
-    memcpy(msg, q->data + (size_t)q->read_pos * q->item_size, q->item_size);
-#if NOOS_QUEUE_POWER_OF_TWO
-    q->read_pos = (q->read_pos + 1) & q->last_pos;
-#else
-    if (++q->read_pos > q->last_pos) q->read_pos = 0;
-#endif
-    q->msg_cnt--;
-    __set_PRIMASK(irq_mask);
-    return 0;
+    noos_platform_maintenance();
+    if (q->msg_cnt > 0)
+    {
+        return -1;
+    }
+
+    if (g_ble_idle_cb != NULL)
+    {
+        g_ble_idle_cb();
+    }
+    return -1;
 }
 
 static gen_handle_t dummy_event_create() { return (gen_handle_t)(++handle_cnt); }
-static int dummy_event_wait(gen_handle_t event) { return 0; }
-ADDITIONAL_ATTRIBUTE static void dummy_event_set(gen_handle_t event) { }
+static int dummy_event_wait(gen_handle_t event) { (void)event; return 0; }
+ADDITIONAL_ATTRIBUTE static void ctrl_event_set(gen_handle_t event)
+{
+    (void)event;
+    g_ctrl_pending = 1;
+}
 
 void noos_start(void)
 {
@@ -323,7 +355,7 @@ static const gen_os_driver_t driver =
 
     .task_create = task_create,
     .event_create = dummy_event_create,
-    .event_set = dummy_event_set,
+    .event_set = ctrl_event_set,
     .event_wait = dummy_event_wait,
 
     .queue_create = queue_create,
@@ -346,7 +378,7 @@ const gen_os_driver_t *os_impl_get_driver(void)
 {
     int size = 0;
     char *heap = platform_get_rtos_heap_mem(&size);
-	app_printf("heap : %p, size : %d\n", heap, size);
+    platform_printf("heap : %p, size : %d\n", heap, size);
     return &driver;
 }
 

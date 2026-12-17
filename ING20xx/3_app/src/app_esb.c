@@ -1,6 +1,7 @@
 #include "app_esb.h"
 #include "platform_api.h"
 #include "profile.h"
+#include "app_pm.h"
 
 static INGESB_Config_t config = {
     .Mode = MODE_PTX,
@@ -33,6 +34,12 @@ static void esb_event(void)
     tx_done = 1;
 }
 
+static void app_esb_finish_tx(void)
+{
+    tx_done = 0;
+    app_pm_unlock(PM_LOCK_RADIO_TX);
+}
+
 ingesb_status_t app_esb_start(void)
 {
     ingesb_status_t status;
@@ -48,9 +55,13 @@ ingesb_status_t app_esb_start(void)
     }
 
     tx_done = 0;
+    app_pm_lock(PM_LOCK_RADIO_TX);
     status = ingesb_start_tx(test_packet);
     if (status != INGESB_SUCCESS)
+    {
+        app_esb_finish_tx();
         app_esb_stop();
+    }
 
     return status;
 }
@@ -71,23 +82,36 @@ uint8_t app_24g_is_idle(void)
     return 1;
 }
 
+uint8_t app_esb_has_pending_evt(void)
+{
+    return tx_done ? 1u : 0u;
+}
+
 void app_esb_send_test(void)
 {
-    ingesb_start_tx(test_packet);
+    tx_done = 0;
+    app_pm_lock(PM_LOCK_RADIO_TX);
+    if (ingesb_start_tx(test_packet) != INGESB_SUCCESS)
+    {
+        app_esb_finish_tx();
+    }
 }
 
 void app_esb_stop(void)
 {
-	initialized = 0;
-    ingesb_switch_to_BLE();
-    tx_done = 0;
+    if (initialized)
+    {
+        ingesb_switch_to_BLE();
+        initialized = 0;
+    }
+    app_esb_finish_tx();
 }
 
 void app_esb_poll(void)
 {
     if (tx_done)
     {
-        tx_done = 0;
+        app_esb_finish_tx();
         platform_printf("2.4G TX complete\r\n");
     }
 }
