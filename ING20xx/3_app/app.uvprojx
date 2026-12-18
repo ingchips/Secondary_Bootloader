@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>.\src;.\src\IAP;.\src\bsp;sdk/bundles/rom/inc;sdk/bundles/rom/inc/os;sdk/src/BSP;sdk/src/FWlib;sdk/src/StartUP/ing20;sdk/src/Tools;sdk/src;.\ESB_lib\ING_ESB_source;.\ESB_lib\ING_ESB_source\regs;.\Lib</IncludePath>
+              <IncludePath>.\src;.\src\framework;.\src\app;.\src\IAP;.\src\bsp;sdk/bundles/rom/inc;sdk/bundles/rom/inc/os;sdk/src/BSP;sdk/src/FWlib;sdk/src/StartUP/ing20;sdk/src/Tools;sdk/src;.\ESB_lib\ING_ESB_source;.\ESB_lib\ING_ESB_source\regs;.\Lib</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -382,22 +382,37 @@
       </TargetOption>
       <Groups>
         <Group>
+          <GroupName>Framework</GroupName>
+          <Files>
+            <File>
+              <FileName>rt_noos.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\framework\rt_noos.c</FilePath>
+            </File>
+            <File>
+              <FileName>rt_pm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\framework\rt_pm.c</FilePath>
+            </File>
+            <File>
+              <FileName>rt_mode.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\framework\rt_mode.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
           <GroupName>APP</GroupName>
           <Files>
             <File>
               <FileName>main.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\src\main.c</FilePath>
+              <FilePath>.\src\app\main.c</FilePath>
             </File>
             <File>
-              <FileName>profile.c</FileName>
+              <FileName>board.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\src\profile.c</FilePath>
-            </File>
-            <File>
-              <FileName>noos_impl.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\src\noos_impl.c</FilePath>
+              <FilePath>.\src\app\board.c</FilePath>
             </File>
             <File>
               <FileName>app_main.c</FileName>
@@ -405,24 +420,29 @@
               <FilePath>.\src\app_main.c</FilePath>
             </File>
             <File>
-              <FileName>app_mode.c</FileName>
+              <FileName>mode_24g.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\src\app_mode.c</FilePath>
+              <FilePath>.\src\app\mode_24g.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_usb.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\app\mode_usb.c</FilePath>
+            </File>
+            <File>
+              <FileName>mode_ble.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\app\mode_ble.c</FilePath>
+            </File>
+            <File>
+              <FileName>esb_radio.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\app\esb_radio.c</FilePath>
             </File>
             <File>
               <FileName>uart_console.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\src\uart_console.c</FilePath>
-            </File>
-            <File>
-              <FileName>app_esb.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\src\app_esb.c</FilePath>
-            </File>
-            <File>
-              <FileName>app_pm.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\src\app_pm.c</FilePath>
+              <FilePath>.\src\app\uart_console.c</FilePath>
             </File>
             <File>
               <FileName>bsp_usb_hid_iap.c</FileName>
