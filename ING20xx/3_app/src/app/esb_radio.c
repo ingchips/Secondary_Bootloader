@@ -4,6 +4,9 @@
 #include "ingsoc.h"
 #include "platform_api.h"
 
+#define ESB_FACT_TIMEOUT_US     5000u
+#define LLE_GLB_CTRL_ADDR       0x40110000u
+
 static INGESB_Config_t s_config = {
     .Mode = MODE_PTX,
     .PHY = ESB_PHY_2M,
@@ -44,12 +47,31 @@ static void finish_tx(void)
 ingesb_status_t esb_radio_start(void)
 {
     ingesb_status_t status;
+    int lle_ret;
+
     if (!s_initialized)
     {
+        lle_ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
+        if (lle_ret != PLATFORM_LLE_OK)
+        {
+            platform_printf("2.4G acquire_fact fail: %d\r\n", lle_ret);
+            return INGESB_MODE_ERROR;
+        }
+
+        lle_ret = platform_lle_set_owner(PLATFORM_LLE_OWNER_EXT_24G);
+        if (lle_ret != PLATFORM_LLE_OK)
+        {
+            platform_printf("2.4G set_owner fail: %d\r\n", lle_ret);
+            return INGESB_MODE_ERROR;
+        }
+
         ingesb_set_irq_callback(INGESB_CB_EVENT, esb_event_cb);
         status = ingesb_switch_to_ESB(&s_config);
         if (status != INGESB_SUCCESS)
+        {
+            (void)platform_lle_set_owner(PLATFORM_LLE_OWNER_BLE);
             return status;
+        }
 
         ingesb_set_address_enable();
         s_initialized = 1;
@@ -68,16 +90,75 @@ ingesb_status_t esb_radio_start(void)
 
 void esb_radio_stop(void)
 {
+    ingesb_set_need_restore(0);
     if (s_initialized)
     {
+        (void)platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
         ingesb_switch_to_BLE();
         s_initialized = 0;
+    }
+    if (platform_lle_get_owner() != PLATFORM_LLE_OWNER_BLE)
+    {
+        (void)platform_lle_set_owner(PLATFORM_LLE_OWNER_BLE);
     }
     finish_tx();
 }
 
+void esb_radio_invalidate_em_ptrs(void)
+{
+    ingesb_invalidate_em_ptrs();
+}
+
+void esb_radio_on_deep_sleep_wakeup(uint8_t reason)
+{
+    if (reason == PLATFORM_WAKEUP_REASON_NORMAL &&
+        platform_lle_get_owner() == PLATFORM_LLE_OWNER_EXT_24G)
+    {
+        ingesb_set_need_restore(1);
+    }
+}
+
+int esb_radio_lle_init_patch(void)
+{
+    int ret;
+
+    rt_pm_lock(RT_PM_LOCK_RADIO_RESTORE);
+    ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
+    if (ret != PLATFORM_LLE_OK)
+    {
+        platform_printf("2.4G restore FACT err: %d\r\n", ret);
+        rt_pm_unlock(RT_PM_LOCK_RADIO_RESTORE);
+        return ret;
+    }
+
+    ingesb_lle_init();
+    io_write(LLE_GLB_CTRL_ADDR, io_read(LLE_GLB_CTRL_ADDR) & ~0x10000000u);
+    ingesb_set_address_enable();
+    ingesb_set_need_restore(0);
+    rt_pm_unlock(RT_PM_LOCK_RADIO_RESTORE);
+    return PLATFORM_LLE_OK;
+}
+
+int esb_radio_restore_if_needed(void)
+{
+    if (!ingesb_get_need_restore())
+    {
+        return PLATFORM_LLE_OK;
+    }
+    return esb_radio_lle_init_patch();
+}
+
 void esb_radio_send_test(void)
 {
+    if (!s_initialized)
+    {
+        return;
+    }
+    if (esb_radio_restore_if_needed() != PLATFORM_LLE_OK)
+    {
+        return;
+    }
+
     s_tx_done = 0;
     rt_pm_lock(RT_PM_LOCK_RADIO_TX);
     if (ingesb_start_tx(s_test_packet) != INGESB_SUCCESS)
@@ -109,18 +190,4 @@ uint8_t esb_radio_is_idle(void)
 uint8_t esb_radio_has_pending_evt(void)
 {
     return s_tx_done ? 1u : 0u;
-}
-
-#define INGESB_CHECK_FULL_ACTIVE()                                                                 \
-    if (((io_read(AON2_CTRL_BASE + 0x54) >> 12) & 0xFu) != 0x2u)                                   \
-    {                                                                                              \
-        SET_REG_BIT(((volatile uint32_t *)(AON2_CTRL_BASE + 0x84)), 1);                            \
-        while (((io_read(AON2_CTRL_BASE + 0x54) >> 12) & 0xFu) != 0x2u)                            \
-            ;                                                                                      \
-    }
-
-void esb_radio_lle_init_patch(void)
-{
-    INGESB_CHECK_FULL_ACTIVE();
-    ingesb_lle_init();
 }

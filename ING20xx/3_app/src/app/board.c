@@ -4,6 +4,7 @@
 #include "ingsoc.h"
 #include "platform_api.h"
 #include "app_main.h"
+#include "esb_radio.h"
 #include "uart_console.h"
 
 #define PRINT_PORT      APB_UART0
@@ -120,6 +121,9 @@ _RAM_CODE_ static void board_before_sleep(void)
 
 static void board_after_wakeup(uint8_t reason)
 {
+    /* Runs inside on_deep_sleep_wakeup under PRIMASK=1, before initBleIrq/leave_critical. */
+    esb_radio_on_deep_sleep_wakeup(reason);
+
     if (reason == PLATFORM_WAKEUP_REASON_NORMAL)
     {
         setup_peripherals();

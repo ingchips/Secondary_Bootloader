@@ -1,11 +1,11 @@
 /**
  * @file    mode_ble.h
- * @brief   BLE profile, HCI/GATT event handler, and `RT_MODE_BLE` registration.
+ * @brief   BLE profile, HCI/SM/GATT event handler, and asynchronous `RT_MODE_BLE` lifecycle.
  *
- * Initializes BLE Host callbacks via `setup_profile()` and notifies the application
- * once `HCI_STATE_WORKING` is reached so the initial mode (`rt_mode_start`) can begin.
- * In `RT_MODE_BLE`, CPU execution remains inside the NoOS Host/Platform loop and uses
- * `rt_pm_ble_idle()` when idle.
+ * Implements clean asynchronous BLE exit (`disconnect -> stop adv -> disable SM &
+ * wait SM_EVENT_IRK_DHK_RESULT -> drain Host queue`) before handing control to 2.4G/USB,
+ * and clean asynchronous BLE entry (`btstack_reset() -> HCI_RESET complete -> invalidate
+ * ESB EM pointers -> enable SM -> start adv`) when returning from 2.4G.
  */
 #ifndef MODE_BLE_H
 #define MODE_BLE_H
@@ -32,7 +32,7 @@ void mode_ble_register(void);
 void mode_ble_start_adv(void);
 
 /**
- * @brief Platform `PLATFORM_CB_EVT_PROFILE_INIT` callback initializing BLE ATT/HCI handlers.
+ * @brief Platform `PLATFORM_CB_EVT_PROFILE_INIT` callback initializing BLE ATT/HCI/SM handlers.
  * @param data       Unused Platform parameter.
  * @param user_data  Unused user context.
  * @return 0 on success.

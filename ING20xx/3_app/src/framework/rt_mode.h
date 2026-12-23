@@ -1,28 +1,14 @@
 /**
  * @file    rt_mode.h
- * @brief   Lightweight multi-mode dispatcher for BLE, 2.4G, and USB operation.
+ * @brief   Asynchronous multi-mode dispatcher for BLE, 2.4G, and USB operation.
  *
- * Decouples mode transitions from mode-specific business logic: each mode
- * registers a `rt_mode_ops_t` descriptor (`enter`, `exit`, `run`, `can_switch_out`,
- * `query_deep_sleep`). Switching is requested asynchronously via `rt_mode_request()`
- * and applied safely at the current mode's polling point via `rt_mode_process_switch()`.
+ * Drives a 3-state transition machine (`IDLE -> EXITING -> ENTERING -> IDLE`) so
+ * modes with asynchronous teardown/bring-up (such as BLE disconnect -> stop adv
+ * -> disable SM -> wait callbacks, or `btstack_reset()` -> `HCI_RESET` complete)
+ * finish cleanly before ownership is handed over to the target mode.
  *
- * Typical usage:
- * @code
- *   // 1. Register modes at boot (after HCI_STATE_WORKING):
- *   rt_mode_init();
- *   mode_ble_register();
- *   mode_24g_register();
- *   mode_usb_register();
- *   rt_mode_start(RT_MODE_24G);
- *
- *   // 2. Request switch from key scan / switch / UART command:
- *   rt_mode_request(RT_MODE_USB);
- *
- *   // 3. Apply switch inside bare-metal loop:
- *   if (rt_mode_process_switch())
- *       break;
- * @endcode
+ * While any transition is in progress (`rt_mode_is_switching() != 0`),
+ * `RT_PM_LOCK_MODE_SWITCH` stays continuously held to prevent Deep Sleep mid-handoff.
  */
 #ifndef RT_MODE_H
 #define RT_MODE_H
@@ -39,18 +25,38 @@ typedef enum
     RT_MODE_MAX,
 } rt_mode_e;
 
+/** Asynchronous mode-switch state machine states. */
+typedef enum
+{
+    RT_MODE_SW_IDLE = 0, /**< Steady operation in the current mode. */
+    RT_MODE_SW_EXITING,  /**< Current mode is shutting down asynchronously. */
+    RT_MODE_SW_ENTERING, /**< Target mode is initializing asynchronously. */
+} rt_mode_sw_state_e;
+
+/** Return status for asynchronous mode lifecycle hooks (`begin_*` / `poll_*`). */
+typedef enum
+{
+    RT_MODE_STEP_DONE        =  0, /**< Step completed; state machine may advance. */
+    RT_MODE_STEP_IN_PROGRESS =  1, /**< Waiting for async callbacks/events; stay in current state. */
+    RT_MODE_STEP_FAILED      = -1, /**< Step failed or timed out; abort/recover transition. */
+} rt_mode_step_t;
+
 /**
  * @brief Mode lifecycle and power-policy descriptor registered via `rt_mode_register()`.
  */
 typedef struct
 {
-    /** Optional hook invoked when entering this mode (init hardware/locks). */
-    void (*enter)(void);
-    /** Optional hook invoked when leaving this mode (stop timers/RF/USB, release locks). */
-    void (*exit)(void);
-    /** Bare-metal `while(1)` loop for 2.4G/USB; set to NULL for BLE (uses Host loop). */
+    /** Optional: initiate entering this mode. Return DONE, IN_PROGRESS, or FAILED. */
+    rt_mode_step_t (*begin_enter)(void);
+    /** Optional: poll async enter completion while in `RT_MODE_SW_ENTERING`. */
+    rt_mode_step_t (*poll_enter)(void);
+    /** Optional: initiate leaving this mode. Return DONE, IN_PROGRESS, or FAILED. */
+    rt_mode_step_t (*begin_exit)(void);
+    /** Optional: poll async exit completion while in `RT_MODE_SW_EXITING`. */
+    rt_mode_step_t (*poll_exit)(void);
+    /** Bare-metal `while(1)` loop for 2.4G/USB; NULL for BLE (Host-driven). */
     void (*run)(void);
-    /** Optional guard checked before leaving mode; return 0 to defer switch while busy (e.g. mid-TX). */
+    /** Optional guard checked before starting exit; return 0 to defer while busy (e.g. mid-TX). */
     uint8_t (*can_switch_out)(void);
     /** Optional Deep Sleep permission callback returning `PLATFORM_ALLOW_*` flags or 0. */
     uint32_t (*query_deep_sleep)(void);
@@ -75,28 +81,41 @@ void rt_mode_register(rt_mode_e mode, const rt_mode_ops_t *ops);
 void rt_mode_start(rt_mode_e initial_mode);
 
 /**
- * @brief Request an asynchronous switch to @p target_mode (safe to call from ISR or task).
+ * @brief Request an asynchronous switch to @p target_mode (safe from ISR or main loop).
  *
- * The actual transition happens when the active mode calls `rt_mode_process_switch()`.
+ * If a switch is already in `EXITING`, updates the queued target so the machine
+ * transitions directly to the latest requested mode once exit completes.
  *
- * @param target_mode  Desired mode; ignored if invalid or already active.
+ * @param target_mode  Desired mode; ignored if invalid or redundant.
  */
 void rt_mode_request(rt_mode_e target_mode);
 
 /**
- * @brief  Check whether a mode switch to a different mode is pending.
- * @return 1 if a switch is pending, 0 otherwise.
+ * @brief  Check whether a mode switch is pending or actively executing.
+ * @return 1 if pending, exiting, or entering; 0 if steady in `RT_MODE_SW_IDLE`.
  */
 uint8_t rt_mode_switch_pending(void);
 
 /**
- * @brief Execute a pending mode switch if the current mode allows leaving.
+ * @brief  Alias for `rt_mode_switch_pending()` for readability in callbacks/guards.
+ * @return 1 while a switch is queued or in progress, 0 otherwise.
+ */
+uint8_t rt_mode_is_switching(void);
+
+/**
+ * @brief  Get the current transition state (`IDLE`, `EXITING`, or `ENTERING`).
+ * @return Current `rt_mode_sw_state_e`.
+ */
+rt_mode_sw_state_e rt_mode_switch_state(void);
+
+/**
+ * @brief Advance the asynchronous mode-switch state machine from a safe polling point.
  *
- * Acquires `RT_PM_LOCK_MODE_SWITCH`, calls `old->exit()`, updates the active mode,
- * calls `new->enter()`, updates `rt_noos_set_bare_entry(new->run)`, and releases the lock.
+ * Call this periodically from the active mode's main loop (2.4G/USB `while(1)` or
+ * BLE `mode_ble_idle()`). Never invoke from inside an HCI/GAP/SM event callback.
  *
- * @return 1 if the switch completed (bare-metal caller MUST break out of its loop);
- *         0 if no switch was pending or `can_switch_out()` returned 0.
+ * @return 1 if control must leave the caller's bare-metal loop (active mode changed);
+ *         0 if still running in the same mode (including while `EXITING` or `ENTERING`).
  */
 uint8_t rt_mode_process_switch(void);
 
@@ -105,6 +124,12 @@ uint8_t rt_mode_process_switch(void);
  * @return Current `rt_mode_e` value.
  */
 rt_mode_e rt_mode_current(void);
+
+/**
+ * @brief  Get the previously active mode (valid during `begin_enter` / `poll_enter`).
+ * @return Previous `rt_mode_e` value (or `RT_MODE_INVALID` on cold start).
+ */
+rt_mode_e rt_mode_previous(void);
 
 /**
  * @brief  Convert a `rt_mode_e` enum to a human-readable string ("BLE", "2.4G", "USB").

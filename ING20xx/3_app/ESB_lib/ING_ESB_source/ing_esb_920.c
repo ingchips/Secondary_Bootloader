@@ -20,6 +20,7 @@
 /*                            PLATFORM API                                    */
 /******************************************************************************/
 extern void *ll_malloc(uint16_t size);
+extern void ll_free(void *ptr);
 extern uint8_t btstack_reset(void);
 
 /******************************************************************************/
@@ -1153,43 +1154,84 @@ void ingesb_set_parameter(INGESB_Config_t *config)
     Local_config.rx_payload_mtu = ING_ESB_MAX_ACK_PAYLOAD_LEN;
 }
 static uint32_t reg_backup[20] = {0};
+static volatile uint8_t s_esb_need_restore = 0;
 
-ADDITIONAL_ATTRIBUTE void ingesb_malloc_cont_mem(void)
+void ingesb_set_need_restore(uint8_t need)
 {
-    //
+    s_esb_need_restore = need ? 1u : 0u;
+}
+
+uint8_t ingesb_get_need_restore(void)
+{
+    return s_esb_need_restore;
+}
+
+void ingesb_invalidate_em_ptrs(void)
+{
+    p_ecpt = NULL;
+    p_txcont = NULL;
+    p_rxcont = NULL;
+    p_rx_txcont = NULL;
+    Local_config.ecpt_base = 0;
+    Local_config.txcont_base = 0;
+    Local_config.rxcont_base = 0;
+    Local_config.rx_tx_cont_base = 0;
+}
+
+void ingesb_free_em_mem(void)
+{
+    if (p_ecpt)      { ll_free(p_ecpt);      p_ecpt = NULL; }
+    if (p_txcont)    { ll_free(p_txcont);    p_txcont = NULL; }
+    if (p_rxcont)    { ll_free(p_rxcont);    p_rxcont = NULL; }
+    if (p_rx_txcont) { ll_free(p_rx_txcont); p_rx_txcont = NULL; }
+    Local_config.ecpt_base = 0;
+    Local_config.txcont_base = 0;
+    Local_config.rxcont_base = 0;
+    Local_config.rx_tx_cont_base = 0;
+}
+
+ADDITIONAL_ATTRIBUTE static int ingesb_malloc_cont_mem(void)
+{
+    uint8_t alloc_ecpt = 0, alloc_tx = 0, alloc_rx = 0, alloc_rx_tx = 0;
+
     if (p_ecpt == NULL) {
         p_ecpt = ll_malloc(0x99 * sizeof(uint32_t));
+        alloc_ecpt = (p_ecpt != NULL);
     }
     if (p_txcont == NULL) {
-        p_txcont = ll_malloc(ING_ESB_MAX_PTX_PAYLOAD_LEN + TX_CONT_OFFSET + 4); 
+        p_txcont = ll_malloc(ING_ESB_MAX_PTX_PAYLOAD_LEN + TX_CONT_OFFSET + 4);
+        alloc_tx = (p_txcont != NULL);
     }
     if (p_rxcont == NULL) {
-        p_rxcont = ll_malloc(ING_ESB_MAX_PTX_PAYLOAD_LEN + RX_CONT_OFFSET + 4); 
+        p_rxcont = ll_malloc(ING_ESB_MAX_PTX_PAYLOAD_LEN + RX_CONT_OFFSET + 4);
+        alloc_rx = (p_rxcont != NULL);
     }
     if (p_rx_txcont == NULL) {
-        p_rx_txcont = ll_malloc(MAX_PIPE_NUM*(ING_ESB_MAX_ACK_PAYLOAD_LEN + TX_CONT_OFFSET + 4)); 
+        p_rx_txcont = ll_malloc(MAX_PIPE_NUM*(ING_ESB_MAX_ACK_PAYLOAD_LEN + TX_CONT_OFFSET + 4));
+        alloc_rx_tx = (p_rx_txcont != NULL);
     }
     if(!p_ecpt || !p_txcont || !p_rxcont || !p_rx_txcont)
     {
         printf("[ERROR]ESB Malloc Fail, not enough space\n");
-        free(p_ecpt);
-        free(p_txcont);
-        free(p_rxcont);
-        free(p_rx_txcont);
+        if (alloc_ecpt)  { ll_free(p_ecpt);      p_ecpt = NULL; }
+        if (alloc_tx)    { ll_free(p_txcont);    p_txcont = NULL; }
+        if (alloc_rx)    { ll_free(p_rxcont);    p_rxcont = NULL; }
+        if (alloc_rx_tx) { ll_free(p_rx_txcont); p_rx_txcont = NULL; }
+        Local_config.ecpt_base = 0;
+        Local_config.txcont_base = 0;
+        Local_config.rxcont_base = 0;
+        Local_config.rx_tx_cont_base = 0;
+        return -1;
     }
-    else {
-        Local_config.ecpt_base = (uint32_t)p_ecpt;
-        Local_config.txcont_base = (uint32_t)p_txcont;
-        Local_config.rxcont_base = (uint32_t)p_rxcont;
-        Local_config.rx_tx_cont_base = (uint32_t)p_rx_txcont;
-//        printf("p_ecpt:0x%08x\n", (uint32_t)p_ecpt);
-//        printf("p_txcont:0x%08x\n", (uint32_t)p_txcont);
-//        printf("p_rxcont:0x%08x\n", (uint32_t)p_rxcont);
-//        printf("p_rx_txcont:0x%08x\n", (uint32_t)p_rx_txcont);
-    }
+
+    Local_config.ecpt_base = (uint32_t)p_ecpt;
+    Local_config.txcont_base = (uint32_t)p_txcont;
+    Local_config.rxcont_base = (uint32_t)p_rxcont;
+    Local_config.rx_tx_cont_base = (uint32_t)p_rx_txcont;
+    return 0;
 }
 
-void comm_esb_start(void)
+static int comm_esb_start(void)
 {
     int index = 0;
     #define USE_REG(reg)  reg_backup[index++] = lle_reg->reg.r
@@ -1202,10 +1244,12 @@ void comm_esb_start(void)
         USE_REG(LLE_DBG_CTRL);
     #undef  USE_REG
 
-    ingesb_malloc_cont_mem();
+    if (ingesb_malloc_cont_mem() != 0)
+        return -1;
 
     ingesb_rst();
     ingesb_lle_init();
+    return 0;
 }
 
 void comm_esb_stop(void)
@@ -1262,12 +1306,26 @@ ADDITIONAL_ATTRIBUTE uint8_t ing_ble_esb_state_get(void)
 
 #define IRQ_LLE_ERR     (6 + IRQ_OFFSET)
 #define IRQ_LLE_FUN     (LLE_IRQ_N_ESB + IRQ_OFFSET)
+#define IRQ_LLE_AES     (30 + IRQ_OFFSET)
 
 ADDITIONAL_ATTRIBUTE static uint32_t _ESB_IrqHandler(int irq)
 {
-
     if (MODE_ESB == comm_mode)
     {
+        /* Post-Deep-Sleep restore window: absorb stray LLE/ERR/AES IRQs without
+         * calling ESB callbacks or falling through to ROM BLE ISR.
+         * TBCU (33+16) and POW_CS (22+16) are never intercepted.
+         */
+        if (s_esb_need_restore)
+        {
+            if (irq == IRQ_LLE_FUN || irq == IRQ_LLE_ERR || irq == IRQ_LLE_AES)
+            {
+                lle_reg->LLE_INT_CLR.r = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 6) | (1u << 8) | (1u << 10);
+                return 1;
+            }
+            return 0;
+        }
+
         switch (irq)
         {
             case IRQ_LLE_FUN:
@@ -1278,14 +1336,15 @@ ADDITIONAL_ATTRIBUTE static uint32_t _ESB_IrqHandler(int irq)
         }
     }
     return 0;
-
 }
 
 ingesb_status_t ingesb_switch_to_ESB(INGESB_Config_t *config)
 {
-    comm_mode = MODE_ESB;
     ingesb_set_parameter(config);
-    comm_esb_start();
+    if (comm_esb_start() != 0)
+        return INGESB_MODE_ERROR;
+    comm_mode = MODE_ESB;
+    s_esb_need_restore = 0;
     io_write(0x40110000, (io_read(0x40110000)&0xEFFFFFFF));
     return INGESB_SUCCESS;
 }
@@ -1299,9 +1358,9 @@ ingesb_status_t ingesb_switch_to_BLE(void)
     if(ingesb_state == INGESB_STATE_RX)
         return INGESB_ERROR_RX_GOING;
 
+    s_esb_need_restore = 0;
     comm_mode = MODE_BLE;
     comm_esb_stop();
-//    btstack_reset();
     return INGESB_SUCCESS;
 }
 

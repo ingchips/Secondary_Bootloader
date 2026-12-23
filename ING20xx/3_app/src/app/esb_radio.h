@@ -1,10 +1,11 @@
 /**
  * @file    esb_radio.h
- * @brief   ESB 2.4G radio transceiver wrapper with automatic `RT_PM_LOCK_RADIO_TX` handling.
+ * @brief   ESB 2.4G radio transceiver wrapper with Stage 1B Companion LLE ownership handoff.
  *
  * Encapsulates ING20xx ESB initialization, packet transmission, TX-done polling,
- * and post-Deep-Sleep LLE recovery. Automatically acquires `RT_PM_LOCK_RADIO_TX`
- * on TX start and releases it in `esb_radio_poll()` or on error/stop.
+ * Companion `platform_lle_set_owner()` / `platform_lle_acquire_fact()` handoff,
+ * post-Deep-Sleep `esb_need_restore` ISR guard, and EM pointer invalidation across
+ * `btstack_reset()`.
  */
 #ifndef ESB_RADIO_H
 #define ESB_RADIO_H
@@ -13,21 +14,29 @@
 #include "ing_esb_920.h"
 
 /**
- * @brief Switch LLE to ESB mode (on first call) and transmit an initial test packet.
+ * @brief Acquire FACT, claim `PLATFORM_LLE_OWNER_EXT_24G`, initialize ESB, and send one test packet.
  * @return `INGESB_SUCCESS` on success, or an ESB error code.
  */
 ingesb_status_t esb_radio_start(void);
 
 /**
- * @brief Stop ESB operation, hand LLE back to BLE state, and release `RT_PM_LOCK_RADIO_TX`.
+ * @brief Stop ESB, release LLE hardware, hand ownership back to `PLATFORM_LLE_OWNER_BLE`.
  */
 void esb_radio_stop(void);
 
 /**
+ * @brief Clear cached ESB EM pointers without calling `ll_free()`.
+ *
+ * Call after `btstack_reset()` completes (`HCI_RESET` Command Complete) so the next
+ * switch to 2.4G re-allocates EM buffers cleanly from the reset Controller heap.
+ */
+void esb_radio_invalidate_em_ptrs(void);
+
+/**
  * @brief Start a single non-blocking ESB test packet transmission.
  *
- * Locks `RT_PM_LOCK_RADIO_TX`; caller must periodically invoke `esb_radio_poll()`
- * from the 2.4G `while(1)` loop to finalize TX and unlock PM.
+ * Automatically restores ESB LLE registers via `esb_radio_restore_if_needed()` if the
+ * chip just woke up from Deep Sleep, then locks `RT_PM_LOCK_RADIO_TX`.
  */
 void esb_radio_send_test(void);
 
@@ -49,10 +58,25 @@ uint8_t esb_radio_is_idle(void);
 uint8_t esb_radio_has_pending_evt(void);
 
 /**
- * @brief Wait for Full Active (FACT) power state and re-initialize ESB LLE registers.
+ * @brief Notify ESB of a Deep Sleep wakeup (invoked from `board_after_wakeup` under `PRIMASK=1`).
  *
- * Required after Deep Sleep wakeup before issuing a new ESB TX/RX.
+ * Marks `esb_need_restore = 1` on `PLATFORM_WAKEUP_REASON_NORMAL` while `EXT_24G` owns LLE,
+ * covering the early interrupt window before `esb_radio_restore_if_needed()` runs.
+ *
+ * @param reason  Wakeup reason (`PLATFORM_WAKEUP_REASON_NORMAL` or `PLATFORM_WAKEUP_REASON_ABORTED`).
  */
-void esb_radio_lle_init_patch(void);
+void esb_radio_on_deep_sleep_wakeup(uint8_t reason);
+
+/**
+ * @brief Acquire FACT via Companion and re-initialize ESB LLE registers if needed after Deep Sleep.
+ * @return 0 on success (or no restore needed), negative `platform_lle_status_t` on FACT error.
+ */
+int esb_radio_restore_if_needed(void);
+
+/**
+ * @brief Unconditionally acquire FACT via Companion and re-initialize ESB LLE registers.
+ * @return 0 on success, negative `platform_lle_status_t` on error.
+ */
+int esb_radio_lle_init_patch(void);
 
 #endif

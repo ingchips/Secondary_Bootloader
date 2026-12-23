@@ -493,6 +493,32 @@ ingesb_status_t ingesb_rf_tx_set(uint8_t enable);
 void ingesb_lle_init(void);
 
 /**
+ * @brief Free ESB Exchange Memory buffers back to the Controller heap via `ll_free()`.
+ */
+void ingesb_free_em_mem(void);
+
+/**
+ * @brief Clear cached ESB EM buffer pointers without calling `ll_free()`.
+ *
+ * Must be called after `btstack_reset()` resets the Controller heap so the next
+ * switch to 2.4G allocates fresh EM buffers instead of dereferencing dangling pointers.
+ */
+void ingesb_invalidate_em_ptrs(void);
+
+/**
+ * @brief Set or clear the post-Deep-Sleep LLE restore guard flag.
+ *
+ * While set in `MODE_ESB`, stray LLE/ERR/AES interrupts are acknowledged safely
+ * without invoking ESB callbacks or falling through to the ROM BLE ISR.
+ */
+void ingesb_set_need_restore(uint8_t need);
+
+/**
+ * @brief Query whether ESB LLE registers still require post-Deep-Sleep restoration.
+ */
+uint8_t ingesb_get_need_restore(void);
+
+/**
  ****************************************************************************************
  * @brief set the ack data at RX callback, just for PRX.
  *

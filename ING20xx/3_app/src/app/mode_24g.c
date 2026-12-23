@@ -10,9 +10,9 @@
 #define LP_PERIOD_SLOTS     (LP_PERIOD_US / 625u)
 #define LP_SHORT_TEST_US    2000u
 
-/* Stage 1A control baseline: skip ESB init/TX, verify pure Platform in-place deep sleep. */
+/* Stage 1B: set to 0 to run real 2.4G ESB TX + Companion Patch[7] in-place Deep Sleep. */
 #ifndef APP_STAGE1A_NO_RF
-#define APP_STAGE1A_NO_RF   1
+#define APP_STAGE1A_NO_RF   0
 #endif
 
 static uint8_t s_lowpower = 0;
@@ -101,25 +101,30 @@ static void mode_24g_handle_tick(void)
 #if !APP_STAGE1A_NO_RF
     if (esb_radio_is_idle())
     {
-        esb_radio_lle_init_patch();
         esb_radio_send_test();
     }
 #endif
 }
 
-static void mode_24g_enter(void)
+static rt_mode_step_t mode_24g_begin_enter(void)
 {
     rt_pm_lock(RT_PM_LOCK_USER_ACTIVE);
 #if !APP_STAGE1A_NO_RF
-    platform_printf("2.4G start : %d\r\n", esb_radio_start());
+    if (esb_radio_start() != INGESB_SUCCESS)
+    {
+        rt_pm_unlock(RT_PM_LOCK_USER_ACTIVE);
+        return RT_MODE_STEP_FAILED;
+    }
 #endif
+    return RT_MODE_STEP_DONE;
 }
 
-static void mode_24g_exit(void)
+static rt_mode_step_t mode_24g_begin_exit(void)
 {
     mode_24g_lowpower_disable();
     esb_radio_stop();
     rt_pm_unlock(RT_PM_LOCK_USER_ACTIVE);
+    return RT_MODE_STEP_DONE;
 }
 
 static uint8_t mode_24g_can_switch_out(void)
@@ -218,8 +223,10 @@ void mode_24g_test_short_window(void)
 }
 
 static const rt_mode_ops_t s_mode_24g_ops = {
-    .enter            = mode_24g_enter,
-    .exit             = mode_24g_exit,
+    .begin_enter      = mode_24g_begin_enter,
+    .poll_enter       = NULL,
+    .begin_exit       = mode_24g_begin_exit,
+    .poll_exit        = NULL,
     .run              = mode_24g_run,
     .can_switch_out   = mode_24g_can_switch_out,
     .query_deep_sleep = mode_24g_query_deep_sleep,
