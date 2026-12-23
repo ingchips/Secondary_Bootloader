@@ -7,12 +7,35 @@
 
 static const rt_pm_board_ops_t *s_board_ops = NULL;
 static f_rt_pm_mode_query_cb s_mode_query_cb = NULL;
+static f_rt_can_sleep_cb s_active_can_sleep = NULL;
 static volatile uint32_t s_pm_locks = 0;
 static uint8_t s_sleep_prepared = 0;
 static uint8_t s_prepared_mode = PLATFORM_DEEP_SLEEP;
 static rt_pm_stats_t s_pm_stats = {0};
 
 static void rt_pm_post_sleep_check(void);
+
+static uint8_t board_ready_for_sleep(void)
+{
+    if (s_board_ops != NULL && s_board_ops->can_sleep != NULL && !s_board_ops->can_sleep())
+    {
+        return 0;
+    }
+    return 1;
+}
+
+static uint8_t combined_can_sleep(void)
+{
+    if (!board_ready_for_sleep())
+    {
+        return 0;
+    }
+    if (s_active_can_sleep != NULL && !s_active_can_sleep())
+    {
+        return 0;
+    }
+    return 1;
+}
 
 void rt_pm_init(const rt_pm_board_ops_t *ops)
 {
@@ -133,7 +156,7 @@ _RAM_CODE_ uint32_t rt_pm_query_deep_sleep_allowed(void *dummy, void *user_data)
     {
         return 0;
     }
-    if (s_board_ops != NULL && s_board_ops->can_sleep != NULL && !s_board_ops->can_sleep())
+    if (!board_ready_for_sleep())
     {
         return 0;
     }
@@ -224,7 +247,17 @@ void rt_pm_try_sleep(uint32_t max_cycles, uint8_t has_armed_wakeup_irq, f_rt_can
 {
     if (rt_pm_can_deep_sleep())
     {
-        int r = rt_noos_enter_platform_sleep(max_cycles, can_sleep);
+        /* Do not enter platform_pre_sleep_processing() while board peripherals (e.g. UART TX)
+         * are still draining; otherwise sysPreSleepProcessing() falls back to sys_wfi_proc()
+         * with the sleep SysTick already armed for the full period (~500ms at WFI current).
+         */
+        if (!board_ready_for_sleep())
+        {
+            return;
+        }
+        s_active_can_sleep = can_sleep;
+        int r = rt_noos_enter_platform_sleep(max_cycles, combined_can_sleep);
+        s_active_can_sleep = NULL;
         if (r == 1)
         {
             if (has_armed_wakeup_irq)
@@ -301,5 +334,9 @@ uint8_t rt_pm_24g_idle(uint8_t deep_sleep_en,
 
 void rt_pm_ble_idle(void)
 {
-    rt_noos_enter_platform_sleep((uint32_t)-1, NULL);
+    if (!board_ready_for_sleep())
+    {
+        return;
+    }
+    rt_noos_enter_platform_sleep((uint32_t)-1, board_ready_for_sleep);
 }
