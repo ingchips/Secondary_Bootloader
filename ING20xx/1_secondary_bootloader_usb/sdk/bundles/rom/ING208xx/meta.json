@@ -8,7 +8,7 @@
     },
     "rom": {
         "base": 33587200,
-        "size": 7808
+        "size": 7968
     },
     "var": {
         "link_layer_features": {
