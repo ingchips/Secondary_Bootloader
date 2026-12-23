@@ -29,10 +29,11 @@ static void tx_data(const char *d, const uint16_t len);
 static const char s_help[] =
     "commands:\n"
     "h/?                      show this\n"
-    "ble                      switch to BLE (Stage 5)\n"
-    "usb                      switch to USB\n"
-    "24g                      switch to 2.4G\n"
-    "lp                       enable 2.4G lowpower\n"
+    "ble                      switch to BLE (adv + Deep Sleep)\n"
+    "usb                      switch to USB (Suspend -> low-freq WFI)\n"
+    "24g                      switch to 2.4G (active low-freq WFI)\n"
+    "lp                       enable 2.4G 500ms TX + Deep Sleep\n"
+    "lp0                      disable 2.4G Deep Sleep (back to WFI)\n"
     "stat                     show PM/LP stats\n"
     "short                    test short-window (<100 cycles) guard\n";
 
@@ -45,7 +46,7 @@ static void cmd_help(const char *param)
 static void cmd_switch_to_ble(const char *param)
 {
     (void)param;
-    platform_printf("BLE hot-switch deferred to Stage 5\r\n");
+    rt_mode_request(RT_MODE_BLE);
 }
 
 static void cmd_switch_to_24g(const char *param)
@@ -64,6 +65,13 @@ static void cmd_lowpower(const char *param)
 {
     (void)param;
     mode_24g_lowpower_enable();
+}
+
+static void cmd_lowpower_off(const char *param)
+{
+    (void)param;
+    mode_24g_lowpower_disable();
+    platform_printf("disable lowpower\r\n");
 }
 
 static void cmd_stat(const char *param)
@@ -86,6 +94,7 @@ static const cmd_t s_cmds[] =
     { .cmd = "ble",   .handler = cmd_switch_to_ble },
     { .cmd = "24g",   .handler = cmd_switch_to_24g },
     { .cmd = "lp",    .handler = cmd_lowpower      },
+    { .cmd = "lp0",   .handler = cmd_lowpower_off  },
     { .cmd = "stat",  .handler = cmd_stat          },
     { .cmd = "short", .handler = cmd_short         },
 };
