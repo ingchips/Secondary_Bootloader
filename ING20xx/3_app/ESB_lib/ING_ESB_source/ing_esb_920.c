@@ -1024,7 +1024,7 @@ ADDITIONAL_ATTRIBUTE static int mode_esb_ble_isr(void)
         ret = ING_ESB_OK;
     }
     if(lle_reg->LLE_MASKINT_STAT.f.event_int_stat == 0x1){
-        // lle_reg->LLE_ECPT_LOC_0.f.evt_ecpt_loc_0 = 0;
+        lle_reg->LLE_ECPT_LOC_0.r = 0;
         ingesb_state = INGESB_STATE_IDLE;
         lle_reg->LLE_INT_CLR.f.event_int_clr = 0x1;
         if(ingesb_callback.event_callback)
@@ -1058,7 +1058,8 @@ ADDITIONAL_ATTRIBUTE void ingesb_rf_stop(void)
 
     w32(0x40110004, 0x10);
     ESB_LLE_SPI_WRITE(0x14, 0x1013);
-    
+    lle_reg->LLE_ECPT_LOC_0.r = 0;
+
     ingesb_state = INGESB_STATE_IDLE;
 
     w32(0x40110050, (0x2101| (INGESB_Config.RxPktIntEn<<2) | (INGESB_Config.TxPktIntEn<<1)))
@@ -1254,6 +1255,7 @@ static int comm_esb_start(void)
 
 void comm_esb_stop(void)
 {
+    lle_reg->LLE_ECPT_LOC_0.r = 0;
     lle_reg->LLE_INT_CLR.r = 0xfffffffful;
 
     ESB_LLE_SPI_WRITE(0x22, (INGESB_Config.Channel<<2)|0x0);
