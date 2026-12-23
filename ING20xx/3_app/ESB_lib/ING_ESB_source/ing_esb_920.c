@@ -16,6 +16,18 @@
 #define LLE_IRQ_N_ESB (IRQn_Type)7
 #define r32_esb(a)   *(volatile uint32_t*)(a)
 
+__STATIC_FORCEINLINE uint32_t esb_irq_save(void)
+{
+    uint32_t primask;
+    __asm volatile ("mrs %0, primask\n\tcpsid i" : "=r" (primask) : : "memory");
+    return primask;
+}
+
+__STATIC_FORCEINLINE void esb_irq_restore(uint32_t primask)
+{
+    __asm volatile ("msr primask, %0" : : "r" (primask) : "memory");
+}
+
 /******************************************************************************/
 /*                            PLATFORM API                                    */
 /******************************************************************************/
@@ -655,7 +667,7 @@ ADDITIONAL_ATTRIBUTE void ESB_StartEvent(uint32_t dealy, uint32_t ecpt_base)
     uint32_t EventBaseLSB;
     uint8_t  EventBaseHSB;
     uint32_t EventSub;
-__disable_irq();
+    uint32_t primask = esb_irq_save();
     //start event
     aon2_ctrl_reg->TBCU_CTRL.f.tbcu_cnt_lock = 0x1;
     while(aon2_ctrl_reg->TBCU_CTRL.f.tbcu_cnt_lock == 0x1);
@@ -672,7 +684,7 @@ __disable_irq();
     lle_reg->LLE_ECPT_CARRY_TIME_H_0.f.evt_carry_base_time_h_0 = EventBaseHSB;
     w32(ecpt_base+0x24, (625-EventSub)<<16);
     lle_reg->LLE_ECPT_START_0.f.evt_start_0 = 0x1;
-__enable_irq();
+    esb_irq_restore(primask);
 }
 
 
@@ -1054,7 +1066,7 @@ static void ingesb_rst(void)
 
 ADDITIONAL_ATTRIBUTE void ingesb_rf_stop(void)
 {
-    __disable_irq();
+    uint32_t primask = esb_irq_save();
 
     w32(0x40110004, 0x10);
     ESB_LLE_SPI_WRITE(0x14, 0x1013);
@@ -1095,7 +1107,7 @@ ADDITIONAL_ATTRIBUTE void ingesb_rf_stop(void)
     NVIC_ClearPendingIRQ(12);
     w32(0x4011005C, 0xffffffff);//clear all LLE interrupt
     
-    __enable_irq();
+    esb_irq_restore(primask);
 }
 
 ADDITIONAL_ATTRIBUTE void ingesb_slave_stop_ack(void)
@@ -1173,18 +1185,6 @@ void ingesb_invalidate_em_ptrs(void)
     p_txcont = NULL;
     p_rxcont = NULL;
     p_rx_txcont = NULL;
-    Local_config.ecpt_base = 0;
-    Local_config.txcont_base = 0;
-    Local_config.rxcont_base = 0;
-    Local_config.rx_tx_cont_base = 0;
-}
-
-void ingesb_free_em_mem(void)
-{
-    if (p_ecpt)      { ll_free(p_ecpt);      p_ecpt = NULL; }
-    if (p_txcont)    { ll_free(p_txcont);    p_txcont = NULL; }
-    if (p_rxcont)    { ll_free(p_rxcont);    p_rxcont = NULL; }
-    if (p_rx_txcont) { ll_free(p_rx_txcont); p_rx_txcont = NULL; }
     Local_config.ecpt_base = 0;
     Local_config.txcont_base = 0;
     Local_config.rxcont_base = 0;
@@ -1322,6 +1322,10 @@ ADDITIONAL_ATTRIBUTE static uint32_t _ESB_IrqHandler(int irq)
         {
             if (irq == IRQ_LLE_FUN || irq == IRQ_LLE_ERR || irq == IRQ_LLE_AES)
             {
+                if (irq == IRQ_LLE_ERR)
+                {
+                    lle_reg->LLE_ECPT_LOC_0.r = 0;
+                }
                 lle_reg->LLE_INT_CLR.r = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 6) | (1u << 8) | (1u << 10);
                 return 1;
             }

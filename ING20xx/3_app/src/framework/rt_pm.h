@@ -75,7 +75,11 @@ typedef struct
  */
 typedef struct
 {
-    /** Optional hardware readiness check (e.g. UART TX empty); return 1 if ready. */
+    /**
+     * Optional hardware readiness check run BEFORE entering Platform sleep; return 1 if ready.
+     * Intended for peripherals that drain without a wakeup IRQ (e.g. UART TX FIFO/BUSY) so
+     * sleep does not fall back to a full-period SysTick WFI stall.
+     */
     uint8_t (*can_sleep)(void);
     /** Called right before GPIO retention is latched; power down peripherals & arm wakeup IOs. */
     void (*before_sleep)(void);

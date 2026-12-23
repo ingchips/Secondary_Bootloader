@@ -60,23 +60,28 @@ static uint8_t begin_enter_target(rt_mode_e target)
     s_sw_state = RT_MODE_SW_ENTERING;
 
     new_ops = s_ops[s_current];
-    /* Switch execution loop immediately so the target mode drives async poll_enter(). */
-    rt_noos_set_bare_entry(new_ops->run);
-
     if (new_ops->begin_enter != NULL)
     {
         step = new_ops->begin_enter();
     }
 
+    if (step == RT_MODE_STEP_FAILED)
+    {
+        /* Do not hand CPU to an uninitialized bare-metal loop on enter failure. */
+        s_current = RT_MODE_INVALID;
+        rt_noos_set_bare_entry(NULL);
+        finish_transition(0);
+        return 1;
+    }
+
+    /* Switch execution loop so the target mode runs (or drives async poll_enter()). */
+    rt_noos_set_bare_entry(new_ops->run);
+
     if (step == RT_MODE_STEP_DONE)
     {
         finish_transition(1);
     }
-    else if (step == RT_MODE_STEP_FAILED)
-    {
-        finish_transition(0);
-    }
-    /* For DONE, IN_PROGRESS, or FAILED after mode swap, bare-metal caller must yield. */
+    /* For DONE or IN_PROGRESS after mode swap, bare-metal caller must yield. */
     return 1;
 }
 

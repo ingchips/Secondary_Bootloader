@@ -37,8 +37,11 @@ void esb_radio_invalidate_em_ptrs(void);
  *
  * Automatically restores ESB LLE registers via `esb_radio_restore_if_needed()` if the
  * chip just woke up from Deep Sleep, then locks `RT_PM_LOCK_RADIO_TX`.
+ *
+ * @return `PLATFORM_LLE_OK` if TX started, `PLATFORM_LLE_ERR_BUSY` if deferred
+ *         (e.g. 32K RC calibration running), or another negative status on error.
  */
-void esb_radio_send_test(void);
+int esb_radio_send_test(void);
 
 /**
  * @brief Poll ESB completion flag set by the RF ISR and release `RT_PM_LOCK_RADIO_TX`.

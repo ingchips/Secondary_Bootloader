@@ -9,6 +9,7 @@
 #define LP_PERIOD_US        500000u
 #define LP_PERIOD_SLOTS     (LP_PERIOD_US / 625u)
 #define LP_SHORT_TEST_US    2000u
+#define LP_DEFER_WFI_US     6000u
 
 /* Stage 1B: set to 0 to run real 2.4G ESB TX + Companion Patch[7] in-place Deep Sleep. */
 #ifndef APP_STAGE1A_NO_RF
@@ -18,9 +19,11 @@
 static uint8_t s_lowpower = 0;
 static volatile uint8_t s_timer_armed = 0;
 static volatile uint8_t s_tick_flag = 0;
+static uint8_t s_tx_deferred = 0;
 static uint64_t s_next_deadline_us = 0;
 static uint64_t s_last_tick_us = 0;
 static uint32_t s_tick_cnt = 0;
+static uint32_t s_tx_defer_cnt = 0;
 static uint32_t s_last_delta_us = 0;
 
 static void lp_period_timer_cb(void)
@@ -63,6 +66,7 @@ void mode_24g_lowpower_disable(void)
     }
     s_lowpower = 0;
     s_tick_flag = 0;
+    s_tx_deferred = 0;
     rt_pm_lock(RT_PM_LOCK_USER_ACTIVE);
 }
 
@@ -86,22 +90,30 @@ static uint8_t mode_24g_can_sleep(void)
 
 static void mode_24g_handle_tick(void)
 {
-    uint64_t now;
-    if (!s_tick_flag)
+    if (s_tick_flag)
     {
-        return;
+        uint64_t now = platform_get_us_time();
+        s_tick_flag = 0;
+        s_last_delta_us = (uint32_t)(now - s_last_tick_us);
+        s_last_tick_us = now;
+        s_tick_cnt++;
+#if !APP_STAGE1A_NO_RF
+        s_tx_deferred = 1;
+#endif
     }
 
-    now = platform_get_us_time();
-    s_tick_flag = 0;
-    s_last_delta_us = (uint32_t)(now - s_last_tick_us);
-    s_last_tick_us = now;
-    s_tick_cnt++;
-
 #if !APP_STAGE1A_NO_RF
-    if (esb_radio_is_idle())
+    if (s_tx_deferred && esb_radio_is_idle())
     {
-        esb_radio_send_test();
+        int ret = esb_radio_send_test();
+        if (ret == PLATFORM_LLE_ERR_BUSY)
+        {
+            s_tx_defer_cnt++;
+        }
+        else
+        {
+            s_tx_deferred = 0;
+        }
     }
 #endif
 }
@@ -134,7 +146,7 @@ static uint8_t mode_24g_can_switch_out(void)
 
 static uint32_t mode_24g_query_deep_sleep(void)
 {
-    return esb_radio_is_idle() ? PLATFORM_ALLOW_DEEP_SLEEP : 0u;
+    return (esb_radio_is_idle() && !s_tx_deferred) ? PLATFORM_ALLOW_DEEP_SLEEP : 0u;
 }
 
 static void mode_24g_run(void)
@@ -156,7 +168,7 @@ static void mode_24g_run(void)
             continue;
         }
 
-        /* 3. Periodic 2.4G work */
+        /* 3. Periodic 2.4G work (including retry after 32K calibration deferral) */
         mode_24g_handle_tick();
 
         /* 4. Framework idle: maintenance + Deep Sleep or low-freq WFI */
@@ -164,9 +176,14 @@ static void mode_24g_run(void)
         {
             continue;
         }
-        if (rt_pm_24g_idle(s_lowpower, s_next_deadline_us, s_timer_armed, mode_24g_can_sleep))
         {
-            break; /* Yield once to drain pending Host messages. */
+            uint64_t deadline = s_tx_deferred
+                ? (platform_get_us_time() + LP_DEFER_WFI_US)
+                : s_next_deadline_us;
+            if (rt_pm_24g_idle(s_lowpower, deadline, s_timer_armed, mode_24g_can_sleep))
+            {
+                break; /* Yield once to drain pending Host messages. */
+            }
         }
     }
 }
@@ -174,8 +191,9 @@ static void mode_24g_run(void)
 void mode_24g_print_stats(void)
 {
     const rt_pm_stats_t *s = rt_pm_get_stats();
-    platform_printf("stat: tick=%lu delta=%luus before=%lu normal=%lu abort=%lu unprep=%lu short_skip=%lu mode=%u locks=0x%lx\r\n",
+    platform_printf("stat: tick=%lu defer=%lu delta=%luus before=%lu normal=%lu abort=%lu unprep=%lu short_skip=%lu mode=%u locks=0x%lx\r\n",
                     (unsigned long)s_tick_cnt,
+                    (unsigned long)s_tx_defer_cnt,
                     (unsigned long)s_last_delta_us,
                     (unsigned long)s->before_cnt,
                     (unsigned long)s->wakeup_normal_cnt,

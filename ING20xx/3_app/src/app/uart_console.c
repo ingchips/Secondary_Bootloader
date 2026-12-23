@@ -1,5 +1,6 @@
 #include "uart_console.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "platform_api.h"
 #include "rt_mode.h"
@@ -35,7 +36,8 @@ static const char s_help[] =
     "lp                       enable 2.4G 500ms TX + Deep Sleep\n"
     "lp0                      disable 2.4G Deep Sleep (back to WFI)\n"
     "stat                     show PM/LP stats\n"
-    "short                    test short-window (<100 cycles) guard\n";
+    "short                    test short-window (<100 cycles) guard\n"
+    "cali [sec]               set 32K periodic cali period (default 10s)\n";
 
 static void cmd_help(const char *param)
 {
@@ -86,6 +88,17 @@ static void cmd_short(const char *param)
     mode_24g_test_short_window();
 }
 
+static void cmd_cali(const char *param)
+{
+    int sec = (param != NULL && *param != '\0') ? atoi(param) : 10;
+    if (sec < 2)
+    {
+        sec = 2;
+    }
+    platform_config(PLATFORM_CFG_RT_CLK_CALI_PERIOD, (uint32_t)sec);
+    platform_printf("cali period: %ds\r\n", sec);
+}
+
 static const cmd_t s_cmds[] =
 {
     { .cmd = "h",     .handler = cmd_help          },
@@ -97,6 +110,7 @@ static const cmd_t s_cmds[] =
     { .cmd = "lp0",   .handler = cmd_lowpower_off  },
     { .cmd = "stat",  .handler = cmd_stat          },
     { .cmd = "short", .handler = cmd_short         },
+    { .cmd = "cali",  .handler = cmd_cali          },
 };
 
 static void handle_command(char *cmd_line)

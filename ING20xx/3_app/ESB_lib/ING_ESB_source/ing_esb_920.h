@@ -493,11 +493,6 @@ ingesb_status_t ingesb_rf_tx_set(uint8_t enable);
 void ingesb_lle_init(void);
 
 /**
- * @brief Free ESB Exchange Memory buffers back to the Controller heap via `ll_free()`.
- */
-void ingesb_free_em_mem(void);
-
-/**
  * @brief Clear cached ESB EM buffer pointers without calling `ll_free()`.
  *
  * Must be called after `btstack_reset()` resets the Controller heap so the next

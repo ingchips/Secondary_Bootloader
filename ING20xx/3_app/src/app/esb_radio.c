@@ -126,7 +126,10 @@ int esb_radio_lle_init_patch(void)
     ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
     if (ret != PLATFORM_LLE_OK)
     {
-        platform_printf("2.4G restore FACT err: %d\r\n", ret);
+        if (ret != PLATFORM_LLE_ERR_BUSY)
+        {
+            platform_printf("2.4G restore FACT err: %d\r\n", ret);
+        }
         rt_pm_unlock(RT_PM_LOCK_RADIO_RESTORE);
         return ret;
     }
@@ -148,15 +151,18 @@ int esb_radio_restore_if_needed(void)
     return esb_radio_lle_init_patch();
 }
 
-void esb_radio_send_test(void)
+int esb_radio_send_test(void)
 {
+    int ret;
+
     if (!s_initialized)
     {
-        return;
+        return PLATFORM_LLE_ERR_BUSY;
     }
-    if (esb_radio_restore_if_needed() != PLATFORM_LLE_OK)
+    ret = esb_radio_restore_if_needed();
+    if (ret != PLATFORM_LLE_OK)
     {
-        return;
+        return ret;
     }
 
     s_tx_done = 0;
@@ -164,7 +170,9 @@ void esb_radio_send_test(void)
     if (ingesb_start_tx(s_test_packet) != INGESB_SUCCESS)
     {
         finish_tx();
+        return PLATFORM_LLE_ERR_BUSY;
     }
+    return PLATFORM_LLE_OK;
 }
 
 void esb_radio_poll(void)

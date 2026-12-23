@@ -11,6 +11,11 @@
  *
  * @note Application code should normally call `rt_pm` and `rt_mode` APIs rather
  *       than invoking `rt_noos_*` directly.
+ * @note SysTick contract: Under NoOS (Companion v20.4.49+), SysTick is privately
+ *       owned by Platform (`platform_sleep_timer`) to guarantee WFI wakeups during
+ *       32K RC calibration. External/application code must NOT read or configure
+ *       SysTick registers; use `platform_get_us_time()`, `platform_set_timer()`, or
+ *       a general-purpose hardware timer instead.
  */
 #ifndef RT_NOOS_H
 #define RT_NOOS_H

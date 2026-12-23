@@ -200,13 +200,6 @@ static int queue_send_msg(gen_handle_t queue, void *msg)
     return 0;
 }
 
-#define portNVIC_SYSTICK_CTRL_REG           (*((volatile uint32_t *)0xe000e010))
-#define portNVIC_SYSTICK_LOAD_REG           (*((volatile uint32_t *)0xe000e014))
-#define portNVIC_SYSTICK_CURRENT_VALUE_REG  (*((volatile uint32_t *)0xe000e018))
-#define portNVIC_SYSTICK_CLK_BIT            (0UL << 2UL)
-#define portNVIC_SYSTICK_ENABLE_BIT         (1UL << 0UL)
-#define portNVIC_SYSTICK_INT_BIT            (1UL << 1UL)
-
 void rt_noos_set_bare_entry(f_rt_bare_entry entry)
 {
     g_bare_entry = entry;
@@ -307,13 +300,9 @@ ADDITIONAL_ATTRIBUTE static void ctrl_event_set(gen_handle_t event)
 
 static void noos_start(void)
 {
-#ifdef ENABLE_SYSTICK
-    portNVIC_SYSTICK_LOAD_REG = (RTC_CLK_FREQ / 1000) - 1;
-    portNVIC_SYSTICK_CURRENT_VALUE_REG = 0UL;
-    portNVIC_SYSTICK_CTRL_REG = portNVIC_SYSTICK_ENABLE_BIT | portNVIC_SYSTICK_CLK_BIT | portNVIC_SYSTICK_INT_BIT;
-#else
-    portNVIC_SYSTICK_CTRL_REG = portNVIC_SYSTICK_ENABLE_BIT | portNVIC_SYSTICK_CLK_BIT;
-#endif
+    /* SysTick stays disabled here and is privately managed by Platform's
+     * platform_sleep_timer (Companion v20.4.49+) across sleep/calibration windows.
+     */
     __enable_irq();
     platform_init_controller();
     host_entry(host_param);
