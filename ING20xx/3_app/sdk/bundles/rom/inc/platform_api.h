@@ -1067,6 +1067,50 @@ void platform_rom_hotfix(void);
  */
 void platform_rom_hotfix_using_fpb(void);
 
+/**
+ * @brief LLE hardware owner identifiers for ROM Companion Patch[7].
+ */
+typedef enum
+{
+    PLATFORM_LLE_OWNER_BLE     = 0, /**< BLE Controller owns LLE (power-on default). */
+    PLATFORM_LLE_OWNER_EXT_24G = 1, /**< External 2.4G/ESB stack owns LLE. */
+} platform_lle_owner_t;
+
+/**
+ * @brief Return codes for `platform_lle_set_owner()` and `platform_lle_acquire_fact()`.
+ */
+typedef enum
+{
+    PLATFORM_LLE_OK           =  0, /**< Operation succeeded. */
+    PLATFORM_LLE_ERR_BUSY     = -1, /**< Handoff/FACT/calibration busy or invalid context. */
+    PLATFORM_LLE_ERR_TIMEOUT  = -2, /**< Timed out waiting for FACT / POW_CS completion. */
+    PLATFORM_LLE_ERR_CONFLICT = -3, /**< BLE FACT_REQ_LLE conflict detected while EXT owns LLE. */
+} platform_lle_status_t;
+
+/**
+ * @brief Switch LLE hardware ownership between BLE and external 2.4G/ESB.
+ * @param owner  Target owner (`PLATFORM_LLE_OWNER_BLE` or `PLATFORM_LLE_OWNER_EXT_24G`).
+ * @return `PLATFORM_LLE_OK` on success, or negative `platform_lle_status_t` error code.
+ */
+int platform_lle_set_owner(uint8_t owner);
+
+/**
+ * @brief  Query the current LLE hardware owner.
+ * @return `PLATFORM_LLE_OWNER_BLE` or `PLATFORM_LLE_OWNER_EXT_24G`.
+ */
+uint8_t platform_lle_get_owner(void);
+
+/**
+ * @brief Synchronously acquire Full Active (FACT) power state for external 2.4G access.
+ *
+ * Must be called from IRQ-enabled thread context. Ensures `POWER_CS == FACT`,
+ * shared memory bridge points to LLE, no pending POW_CS/calibration conflict exists.
+ *
+ * @param timeout_us  Timeout in microseconds.
+ * @return `PLATFORM_LLE_OK` when FACT is ready, or negative `platform_lle_status_t`.
+ */
+int platform_lle_acquire_fact(uint32_t timeout_us);
+
 #ifdef __cplusplus
 }
 #endif

@@ -14,6 +14,9 @@ map_fn = f'../listing/{PROJ_NAME}.map'
 
 added_api = ['platform_rom_hotfix',
              'platform_rom_hotfix_using_fpb',
+             'platform_lle_set_owner',
+             'platform_lle_get_owner',
+             'platform_lle_acquire_fact',
 ]
 
 PAGE = 1024 * 4 # size of a sector
