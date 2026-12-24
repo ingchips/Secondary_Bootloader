@@ -36,7 +36,7 @@ void esb_radio_invalidate_em_ptrs(void);
  * @brief Start a single non-blocking ESB test packet transmission.
  *
  * Automatically restores ESB LLE registers via `esb_radio_restore_if_needed()` if the
- * chip just woke up from Deep Sleep, then locks `RT_PM_LOCK_RADIO_TX`.
+ * chip just woke up from Deep Sleep.
  *
  * @return `PLATFORM_LLE_OK` if TX started, `PLATFORM_LLE_ERR_BUSY` if deferred
  *         (e.g. 32K RC calibration running), or another negative status on error.
@@ -44,7 +44,7 @@ void esb_radio_invalidate_em_ptrs(void);
 int esb_radio_send_test(void);
 
 /**
- * @brief Poll ESB completion flag set by the RF ISR and release `RT_PM_LOCK_RADIO_TX`.
+ * @brief Poll ESB completion flag set by the RF ISR.
  */
 void esb_radio_poll(void);
 
@@ -75,11 +75,5 @@ void esb_radio_on_deep_sleep_wakeup(uint8_t reason);
  * @return 0 on success (or no restore needed), negative `platform_lle_status_t` on FACT error.
  */
 int esb_radio_restore_if_needed(void);
-
-/**
- * @brief Unconditionally acquire FACT via Companion and re-initialize ESB LLE registers.
- * @return 0 on success, negative `platform_lle_status_t` on error.
- */
-int esb_radio_lle_init_patch(void);
 
 #endif

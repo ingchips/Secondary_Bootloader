@@ -8,7 +8,7 @@
  * finish cleanly before ownership is handed over to the target mode.
  *
  * While any transition is in progress (`rt_mode_is_switching() != 0`),
- * `RT_PM_LOCK_MODE_SWITCH` stays continuously held to prevent Deep Sleep mid-handoff.
+ * `rt_mode` returns 0 from its Deep Sleep query hook to block Deep Sleep mid-handoff.
  */
 #ifndef RT_MODE_H
 #define RT_MODE_H
@@ -94,19 +94,7 @@ void rt_mode_request(rt_mode_e target_mode);
  * @brief  Check whether a mode switch is pending or actively executing.
  * @return 1 if pending, exiting, or entering; 0 if steady in `RT_MODE_SW_IDLE`.
  */
-uint8_t rt_mode_switch_pending(void);
-
-/**
- * @brief  Alias for `rt_mode_switch_pending()` for readability in callbacks/guards.
- * @return 1 while a switch is queued or in progress, 0 otherwise.
- */
 uint8_t rt_mode_is_switching(void);
-
-/**
- * @brief  Get the current transition state (`IDLE`, `EXITING`, or `ENTERING`).
- * @return Current `rt_mode_sw_state_e`.
- */
-rt_mode_sw_state_e rt_mode_switch_state(void);
 
 /**
  * @brief Advance the asynchronous mode-switch state machine from a safe polling point.

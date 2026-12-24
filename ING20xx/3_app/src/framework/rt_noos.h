@@ -34,9 +34,6 @@ typedef void (*f_rt_idle_cb)(void);
  */
 typedef uint8_t (*f_rt_can_sleep_cb)(void);
 
-/** Safety-net callback invoked right after `platform_post_sleep_processing()`. */
-typedef void (*f_rt_post_sleep_cb)(void);
-
 /**
  * @brief Register or clear the bare-metal mode entry.
  * @param entry  Mode while(1) entry for 2.4G/USB, or NULL to run the BLE Host loop.
@@ -48,12 +45,6 @@ void rt_noos_set_bare_entry(f_rt_bare_entry entry);
  * @param cb  Idle handler (typically polls console/app_main_loop and calls `rt_pm_ble_idle()`).
  */
 void rt_noos_set_ble_idle_cb(f_rt_idle_cb cb);
-
-/**
- * @brief Register a post-sleep verification hook invoked inside critical section.
- * @param cb  Callback used by `rt_pm` to guarantee paired retention release on abnormal exit.
- */
-void rt_noos_set_post_sleep_cb(f_rt_post_sleep_cb cb);
 
 /**
  * @brief  Check whether the BLE Host message queue has pending items.
@@ -70,16 +61,19 @@ uint8_t rt_noos_has_pending_host_msg(void);
 void rt_noos_platform_maintenance(void);
 
 /**
- * @brief Attempt to enter Platform in-place Deep Sleep for up to @p max_cycles 32k ticks.
+ * @brief Attempt to enter Platform in-place Deep Sleep (or ROM-managed WFI fallback).
  *
  * Runs `platform_pre_suppress_cycles_and_sleep_processing()`, validates pending Host/Ctrl
  * events and @p can_sleep inside a critical section, then executes pre/post sleep hooks
  * and `platform_os_idle_resumed_hook()` (which also drives periodic 32k RC calibration).
+ * When Deep Sleep is disallowed or the window is too short, ROM `sysPreSleepProcessing()`
+ * automatically falls back to `PLATFORM_CB_EVT_IDLE_PROC` (low-PLL WFI) with Platform's
+ * private `platform_sleep_timer` bounding the wakeup deadline.
  *
- * @param max_cycles  Maximum sleep duration in 32768 Hz cycles (`(uint32_t)-1` for BLE).
+ * @param max_cycles  Maximum sleep duration in 32768 Hz cycles (`(uint32_t)-1` for unbounded).
  * @param can_sleep   Optional final busy check run with IRQs disabled (may be NULL).
- * @return  0  Sleep procedure ran (normal wakeup or Platform-aborted wakeup).
- * @return  1  Skipped because approved sleep window was < 100 cycles (~3 ms).
+ * @return  0  Sleep procedure ran (Deep Sleep wakeup, WFI fallback, or Platform-aborted wakeup).
+ * @return  1  Skipped because sleep was gated (`cycles == 0`, e.g. LLE gate or zero window).
  * @return -1  Skipped because a Host message, Controller event, or @p can_sleep was busy.
  */
 int rt_noos_enter_platform_sleep(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep);

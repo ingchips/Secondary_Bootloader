@@ -38,13 +38,6 @@ static uint32_t cb_heap_out_of_mem(uint32_t tag, void *_)
     for (;;);
 }
 
-static uint32_t on_lle_init(void *dummy, void *user_data)
-{
-    (void)dummy;
-    (void)user_data;
-    return 0;
-}
-
 static const platform_evt_cb_table_t evt_cb_table =
 {
     .callbacks = {
@@ -52,7 +45,6 @@ static const platform_evt_cb_table_t evt_cb_table =
         [PLATFORM_CB_EVT_ASSERTION]              = { .f = (f_platform_evt_cb)cb_assertion },
         [PLATFORM_CB_EVT_HEAP_OOM]               = { .f = (f_platform_evt_cb)cb_heap_out_of_mem },
         [PLATFORM_CB_EVT_PROFILE_INIT]           = { .f = setup_profile },
-        [PLATFORM_CB_EVT_LLE_INIT]               = { .f = on_lle_init },
         [PLATFORM_CB_EVT_ON_DEEP_SLEEP_WAKEUP]   = { .f = (f_platform_evt_cb)rt_pm_on_deep_sleep_wakeup },
         [PLATFORM_CB_EVT_QUERY_DEEP_SLEEP_ALLOWED] = { .f = rt_pm_query_deep_sleep_allowed },
         [PLATFORM_CB_EVT_BEFORE_DEEP_SLEEP]      = { .f = rt_pm_before_deep_sleep },

@@ -32,7 +32,6 @@ static void finish_transition(uint8_t ok)
 {
     s_sw_state = RT_MODE_SW_IDLE;
     s_target = RT_MODE_INVALID;
-    rt_pm_unlock(RT_PM_LOCK_MODE_SWITCH);
     if (ok)
     {
         platform_printf("mode: %s\r\n", rt_mode_name(s_current));
@@ -109,7 +108,6 @@ void rt_mode_start(rt_mode_e initial_mode)
     {
         return;
     }
-    rt_pm_lock(RT_PM_LOCK_MODE_SWITCH);
     (void)begin_enter_target(initial_mode);
 }
 
@@ -126,23 +124,13 @@ void rt_mode_request(rt_mode_e target_mode)
     s_pending = target_mode;
 }
 
-uint8_t rt_mode_switch_pending(void)
+uint8_t rt_mode_is_switching(void)
 {
     if (s_sw_state != RT_MODE_SW_IDLE)
     {
         return 1u;
     }
     return (s_pending != RT_MODE_INVALID && s_pending != s_current) ? 1u : 0u;
-}
-
-uint8_t rt_mode_is_switching(void)
-{
-    return rt_mode_switch_pending();
-}
-
-rt_mode_sw_state_e rt_mode_switch_state(void)
-{
-    return s_sw_state;
 }
 
 uint8_t rt_mode_process_switch(void)
@@ -163,7 +151,6 @@ uint8_t rt_mode_process_switch(void)
             return 0;
         }
 
-        rt_pm_lock(RT_PM_LOCK_MODE_SWITCH);
         s_target = next;
         s_pending = RT_MODE_INVALID;
         s_sw_state = RT_MODE_SW_EXITING;

@@ -3,6 +3,7 @@
 #include "rt_mode.h"
 #include "rt_pm.h"
 #include "rt_noos.h"
+#include "board.h"
 #include "app_main.h"
 #include "esb_radio.h"
 #include "uart_console.h"
@@ -452,7 +453,7 @@ static void mode_ble_idle(void)
     {
         return;
     }
-    if (app_main_loop() == 0)
+    if (board_uart_is_idle() && app_main_loop() == 0)
     {
         rt_pm_ble_idle();
     }

@@ -24,7 +24,6 @@ static volatile uint8_t g_ctrl_pending = 0;
 static struct simple_queue *g_host_queue = NULL;
 static f_rt_bare_entry g_bare_entry = NULL;
 static f_rt_idle_cb g_ble_idle_cb = NULL;
-static f_rt_post_sleep_cb g_post_sleep_cb = NULL;
 
 ADDITIONAL_ATTRIBUTE static void enter_critical(void)
 {
@@ -210,11 +209,6 @@ void rt_noos_set_ble_idle_cb(f_rt_idle_cb cb)
     g_ble_idle_cb = cb;
 }
 
-void rt_noos_set_post_sleep_cb(f_rt_post_sleep_cb cb)
-{
-    g_post_sleep_cb = cb;
-}
-
 uint8_t rt_noos_has_pending_host_msg(void)
 {
     return (g_host_queue != NULL && g_host_queue->msg_cnt > 0) ? 1u : 0u;
@@ -229,7 +223,7 @@ ADDITIONAL_ATTRIBUTE void rt_noos_platform_maintenance(void)
 ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep)
 {
     uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing(max_cycles);
-    if (cycles < 100u)
+    if (cycles == 0u)
     {
         return 1;
     }
@@ -242,10 +236,6 @@ ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(uint32_t max_cycles, f_rt_
     }
     platform_pre_sleep_processing();
     platform_post_sleep_processing();
-    if (g_post_sleep_cb != NULL)
-    {
-        g_post_sleep_cb();
-    }
     leave_critical();
     platform_os_idle_resumed_hook();
     return 0;
@@ -256,31 +246,21 @@ ADDITIONAL_ATTRIBUTE static int queue_recv_msg(gen_handle_t queue, void *msg)
     struct simple_queue *q = (struct simple_queue *)queue;
     uint32_t irq_mask;
 
-    if (q->msg_cnt > 0)
-    {
-        irq_mask = __get_PRIMASK();
-        __disable_irq();
-        memcpy(msg, q->data + (size_t)q->read_pos * q->item_size, q->item_size);
-#if NOOS_QUEUE_POWER_OF_TWO
-        q->read_pos = (q->read_pos + 1) & q->last_pos;
-#else
-        if (++q->read_pos > q->last_pos) q->read_pos = 0;
-#endif
-        q->msg_cnt--;
-        __set_PRIMASK(irq_mask);
-        return 0;
-    }
-
     if (g_bare_entry != NULL)
     {
+        if (q->msg_cnt > 0)
+        {
+            goto dequeue;
+        }
         g_bare_entry();
         return -1;
     }
 
+    /* BLE mode: Controller runs at higher priority than Host messages. */
     rt_noos_platform_maintenance();
     if (q->msg_cnt > 0)
     {
-        return -1;
+        goto dequeue;
     }
 
     if (g_ble_idle_cb != NULL)
@@ -288,6 +268,19 @@ ADDITIONAL_ATTRIBUTE static int queue_recv_msg(gen_handle_t queue, void *msg)
         g_ble_idle_cb();
     }
     return -1;
+
+dequeue:
+    irq_mask = __get_PRIMASK();
+    __disable_irq();
+    memcpy(msg, q->data + (size_t)q->read_pos * q->item_size, q->item_size);
+#if NOOS_QUEUE_POWER_OF_TWO
+    q->read_pos = (q->read_pos + 1) & q->last_pos;
+#else
+    if (++q->read_pos > q->last_pos) q->read_pos = 0;
+#endif
+    q->msg_cnt--;
+    __set_PRIMASK(irq_mask);
+    return 0;
 }
 
 static gen_handle_t dummy_event_create(void) { return (gen_handle_t)(++handle_cnt); }

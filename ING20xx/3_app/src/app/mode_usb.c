@@ -46,7 +46,7 @@ static uint64_t read_suspend_since_us(void)
 
 static uint8_t mode_usb_can_wfi(void)
 {
-    if (!s_usb_suspended || rt_mode_switch_pending() || uart_console_has_pending())
+    if (!s_usb_suspended || rt_mode_is_switching() || uart_console_has_pending())
     {
         return 0;
     }
@@ -56,7 +56,6 @@ static uint8_t mode_usb_can_wfi(void)
 static rt_mode_step_t mode_usb_begin_enter(void)
 {
     s_usb_suspended = 0;
-    rt_pm_lock(RT_PM_LOCK_USB);
     bsp_usb_init();
     return RT_MODE_STEP_DONE;
 }
@@ -65,13 +64,7 @@ static rt_mode_step_t mode_usb_begin_exit(void)
 {
     bsp_usb_disable();
     s_usb_suspended = 0;
-    rt_pm_unlock(RT_PM_LOCK_USB);
     return RT_MODE_STEP_DONE;
-}
-
-static uint32_t mode_usb_query_deep_sleep(void)
-{
-    return 0;
 }
 
 static void mode_usb_run(void)
@@ -101,7 +94,7 @@ static const rt_mode_ops_t s_mode_usb_ops = {
     .poll_exit        = NULL,
     .run              = mode_usb_run,
     .can_switch_out   = NULL,
-    .query_deep_sleep = mode_usb_query_deep_sleep,
+    .query_deep_sleep = NULL,
 };
 
 void mode_usb_register(void)

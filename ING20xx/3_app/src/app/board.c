@@ -105,7 +105,7 @@ void board_init(void)
     app_power_on_init();
 }
 
-_RAM_CODE_ static uint8_t board_can_sleep(void)
+_RAM_CODE_ uint8_t board_uart_is_idle(void)
 {
     if (apUART_Check_TXFIFO_EMPTY(PRINT_PORT) == 0 || apUART_Check_BUSY(PRINT_PORT) != 0)
     {
@@ -136,7 +136,6 @@ static void board_after_wakeup(uint8_t reason)
 }
 
 static const rt_pm_board_ops_t s_board_pm_ops = {
-    .can_sleep    = board_can_sleep,
     .before_sleep = board_before_sleep,
     .after_wakeup = board_after_wakeup,
 };

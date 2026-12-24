@@ -35,6 +35,12 @@ void setup_peripherals(void);
 uint32_t board_cb_putc(char *c, void *dummy);
 
 /**
+ * @brief  Check whether the console UART0 transmitter is completely idle.
+ * @return 1 if TX FIFO is empty and UART0 is not busy, 0 while draining.
+ */
+uint8_t board_uart_is_idle(void);
+
+/**
  * @brief  Get the board PM callback table passed to `rt_pm_init()`.
  * @return Pointer to static `rt_pm_board_ops_t` descriptor.
  */

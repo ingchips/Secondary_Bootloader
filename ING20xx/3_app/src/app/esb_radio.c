@@ -1,11 +1,12 @@
 #include "esb_radio.h"
 #include "rt_common.h"
-#include "rt_pm.h"
 #include "ingsoc.h"
 #include "platform_api.h"
 
 #define ESB_FACT_TIMEOUT_US     5000u
 #define LLE_GLB_CTRL_ADDR       0x40110000u
+#define APP_LL_DBG_FLAGS_BLE    0x10u   /* LL_FLAG_REDUCE_INSTANT_ERRORS */
+#define APP_LL_DBG_FLAGS_24G    32u     /* ROM DBG_FLAG_ISOLATED: mask BLE LLEFUN RX/EVT/ERR */
 
 static INGESB_Config_t s_config = {
     .Mode = MODE_PTX,
@@ -38,12 +39,6 @@ static void esb_event_cb(void)
     s_tx_done = 1;
 }
 
-static void finish_tx(void)
-{
-    s_tx_done = 0;
-    rt_pm_unlock(RT_PM_LOCK_RADIO_TX);
-}
-
 ingesb_status_t esb_radio_start(void)
 {
     ingesb_status_t status;
@@ -65,10 +60,12 @@ ingesb_status_t esb_radio_start(void)
             return INGESB_MODE_ERROR;
         }
 
+        platform_config(PLATFORM_CFG_LL_DBG_FLAGS, APP_LL_DBG_FLAGS_24G);
         ingesb_set_irq_callback(INGESB_CB_EVENT, esb_event_cb);
         status = ingesb_switch_to_ESB(&s_config);
         if (status != INGESB_SUCCESS)
         {
+            platform_config(PLATFORM_CFG_LL_DBG_FLAGS, APP_LL_DBG_FLAGS_BLE);
             (void)platform_lle_set_owner(PLATFORM_LLE_OWNER_BLE);
             return status;
         }
@@ -78,11 +75,10 @@ ingesb_status_t esb_radio_start(void)
     }
 
     s_tx_done = 0;
-    rt_pm_lock(RT_PM_LOCK_RADIO_TX);
     status = ingesb_start_tx(s_test_packet);
     if (status != INGESB_SUCCESS)
     {
-        finish_tx();
+        s_tx_done = 0;
         esb_radio_stop();
     }
     return status;
@@ -93,15 +89,23 @@ void esb_radio_stop(void)
     ingesb_set_need_restore(0);
     if (s_initialized)
     {
-        (void)platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
-        ingesb_switch_to_BLE();
+        int lle_ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
+        if (lle_ret == PLATFORM_LLE_OK)
+        {
+            ingesb_switch_to_BLE();
+        }
+        else
+        {
+            platform_printf("2.4G stop FACT err: %d\r\n", lle_ret);
+        }
         s_initialized = 0;
     }
     if (platform_lle_get_owner() != PLATFORM_LLE_OWNER_BLE)
     {
         (void)platform_lle_set_owner(PLATFORM_LLE_OWNER_BLE);
     }
-    finish_tx();
+    platform_config(PLATFORM_CFG_LL_DBG_FLAGS, APP_LL_DBG_FLAGS_BLE);
+    s_tx_done = 0;
 }
 
 void esb_radio_invalidate_em_ptrs(void)
@@ -118,11 +122,15 @@ void esb_radio_on_deep_sleep_wakeup(uint8_t reason)
     }
 }
 
-int esb_radio_lle_init_patch(void)
+int esb_radio_restore_if_needed(void)
 {
     int ret;
 
-    rt_pm_lock(RT_PM_LOCK_RADIO_RESTORE);
+    if (!ingesb_get_need_restore())
+    {
+        return PLATFORM_LLE_OK;
+    }
+
     ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
     if (ret != PLATFORM_LLE_OK)
     {
@@ -130,7 +138,6 @@ int esb_radio_lle_init_patch(void)
         {
             platform_printf("2.4G restore FACT err: %d\r\n", ret);
         }
-        rt_pm_unlock(RT_PM_LOCK_RADIO_RESTORE);
         return ret;
     }
 
@@ -138,17 +145,7 @@ int esb_radio_lle_init_patch(void)
     io_write(LLE_GLB_CTRL_ADDR, io_read(LLE_GLB_CTRL_ADDR) & ~0x10000000u);
     ingesb_set_address_enable();
     ingesb_set_need_restore(0);
-    rt_pm_unlock(RT_PM_LOCK_RADIO_RESTORE);
     return PLATFORM_LLE_OK;
-}
-
-int esb_radio_restore_if_needed(void)
-{
-    if (!ingesb_get_need_restore())
-    {
-        return PLATFORM_LLE_OK;
-    }
-    return esb_radio_lle_init_patch();
 }
 
 int esb_radio_send_test(void)
@@ -166,10 +163,9 @@ int esb_radio_send_test(void)
     }
 
     s_tx_done = 0;
-    rt_pm_lock(RT_PM_LOCK_RADIO_TX);
     if (ingesb_start_tx(s_test_packet) != INGESB_SUCCESS)
     {
-        finish_tx();
+        s_tx_done = 0;
         return PLATFORM_LLE_ERR_BUSY;
     }
     return PLATFORM_LLE_OK;
@@ -179,7 +175,7 @@ void esb_radio_poll(void)
 {
     if (s_tx_done)
     {
-        finish_tx();
+        s_tx_done = 0;
         platform_printf("2.4G TX complete\r\n");
     }
 }
