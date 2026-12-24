@@ -7,15 +7,17 @@
 #include "uart_console.h"
 #include "platform_api.h"
 
-#define LP_PERIOD_US        500000u
-#define LP_PERIOD_SLOTS     (LP_PERIOD_US / 625u)
-#define LP_SHORT_TEST_US    2000u
-#define LP_DEFER_WFI_CYCLES 200u    /* ~6.1 ms WFI cap while TX waits for 32K calibration */
+#define LP_PERIOD_US            500000u
+#define LP_PERIOD_SLOTS         (LP_PERIOD_US / 625u)
+#define LP_SHORT_TEST_US        2000u
+#define LP_DEFER_WFI_CYCLES     200u    /* ~6.1 ms WFI cap while TX waits for 32K calibration */
+#define MODE_24G_EXIT_TIMEOUT_US 200000u /* Wait out ~33 ms 32K calibration before exiting */
 
 static uint8_t s_lowpower = 0;
 static volatile uint8_t s_tick_flag = 0;
 static uint8_t s_tx_deferred = 0;
 static uint64_t s_last_tick_us = 0;
+static uint64_t s_exit_start_us = 0;
 static uint32_t s_tick_cnt = 0;
 static uint32_t s_tx_defer_cnt = 0;
 static uint32_t s_last_delta_us = 0;
@@ -106,9 +108,40 @@ static rt_mode_step_t mode_24g_begin_enter(void)
 
 static rt_mode_step_t mode_24g_begin_exit(void)
 {
+    int ret;
+
     mode_24g_lowpower_disable();
-    esb_radio_stop();
-    return RT_MODE_STEP_DONE;
+    s_exit_start_us = platform_get_us_time();
+    ret = esb_radio_stop();
+    if (ret == PLATFORM_LLE_OK)
+    {
+        return RT_MODE_STEP_DONE;
+    }
+    if (ret == PLATFORM_LLE_ERR_BUSY)
+    {
+        return RT_MODE_STEP_IN_PROGRESS;
+    }
+    return RT_MODE_STEP_FAILED;
+}
+
+static rt_mode_step_t mode_24g_poll_exit(void)
+{
+    int ret;
+
+    /* Advance Platform maintenance so 32K calibration completion clears FACT_REQ_CALIB. */
+    rt_noos_platform_maintenance();
+    ret = esb_radio_stop();
+    if (ret == PLATFORM_LLE_OK)
+    {
+        return RT_MODE_STEP_DONE;
+    }
+    if (ret == PLATFORM_LLE_ERR_BUSY &&
+        (platform_get_us_time() - s_exit_start_us) < MODE_24G_EXIT_TIMEOUT_US)
+    {
+        return RT_MODE_STEP_IN_PROGRESS;
+    }
+    platform_printf("2.4G exit failed/timeout (ret=%d)\r\n", ret);
+    return RT_MODE_STEP_FAILED;
 }
 
 static uint8_t mode_24g_can_switch_out(void)
@@ -214,7 +247,7 @@ static const rt_mode_ops_t s_mode_24g_ops = {
     .begin_enter      = mode_24g_begin_enter,
     .poll_enter       = NULL,
     .begin_exit       = mode_24g_begin_exit,
-    .poll_exit        = NULL,
+    .poll_exit        = mode_24g_poll_exit,
     .run              = mode_24g_run,
     .can_switch_out   = mode_24g_can_switch_out,
     .query_deep_sleep = mode_24g_query_deep_sleep,

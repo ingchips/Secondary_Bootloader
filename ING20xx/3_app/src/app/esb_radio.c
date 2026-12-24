@@ -33,6 +33,7 @@ static const ing_esb_payload_t s_test_packet = {
 
 static volatile uint8_t s_tx_done = 0;
 static uint8_t s_initialized = 0;
+static uint8_t s_ble_reset_needed = 0;
 
 static void esb_event_cb(void)
 {
@@ -72,6 +73,7 @@ ingesb_status_t esb_radio_start(void)
 
         ingesb_set_address_enable();
         s_initialized = 1;
+        s_ble_reset_needed = 1;
     }
 
     s_tx_done = 0;
@@ -79,38 +81,46 @@ ingesb_status_t esb_radio_start(void)
     if (status != INGESB_SUCCESS)
     {
         s_tx_done = 0;
-        esb_radio_stop();
+        (void)esb_radio_stop();
     }
     return status;
 }
 
-void esb_radio_stop(void)
+int esb_radio_stop(void)
 {
-    ingesb_set_need_restore(0);
     if (s_initialized)
     {
         int lle_ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
-        if (lle_ret == PLATFORM_LLE_OK)
+        if (lle_ret != PLATFORM_LLE_OK)
         {
-            ingesb_switch_to_BLE();
+            if (lle_ret != PLATFORM_LLE_ERR_BUSY)
+            {
+                platform_printf("2.4G stop FACT err: %d\r\n", lle_ret);
+            }
+            return lle_ret;
         }
-        else
-        {
-            platform_printf("2.4G stop FACT err: %d\r\n", lle_ret);
-        }
+        ingesb_switch_to_BLE();
         s_initialized = 0;
     }
+    ingesb_set_need_restore(0);
     if (platform_lle_get_owner() != PLATFORM_LLE_OWNER_BLE)
     {
         (void)platform_lle_set_owner(PLATFORM_LLE_OWNER_BLE);
     }
     platform_config(PLATFORM_CFG_LL_DBG_FLAGS, APP_LL_DBG_FLAGS_BLE);
     s_tx_done = 0;
+    return PLATFORM_LLE_OK;
+}
+
+uint8_t esb_radio_needs_ble_reset(void)
+{
+    return s_ble_reset_needed;
 }
 
 void esb_radio_invalidate_em_ptrs(void)
 {
     ingesb_invalidate_em_ptrs();
+    s_ble_reset_needed = 0;
 }
 
 void esb_radio_on_deep_sleep_wakeup(uint8_t reason)

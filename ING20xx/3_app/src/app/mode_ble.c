@@ -375,8 +375,8 @@ static rt_mode_step_t mode_ble_begin_enter(void)
     s_exit_state = BLE_EXIT_IDLE;
     s_sw_start_us = platform_get_us_time();
 
-    /* Coming from 2.4G: reset BLE Controller cleanly and wait for HCI_RESET complete. */
-    if (rt_mode_previous() == RT_MODE_24G)
+    /* Whenever 2.4G has touched LLE/EM heap (including 2.4G -> USB -> BLE), reset Controller. */
+    if (esb_radio_needs_ble_reset())
     {
         if (btstack_reset() == 0u)
         {

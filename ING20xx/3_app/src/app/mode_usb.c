@@ -25,6 +25,9 @@ static void usb_event_cb(uint8_t event)
     case USB_EVT_RESUME:
     case USB_EVT_RESET:
     case USB_EVT_SET_ADDRESS:
+    case USB_EVT_ENUM_SUCCESS:
+    case USB_EVT_TX_DONE:
+    case USB_EVT_TX_CONTINUE:
     case USB_EVT_ENABLED:
     case USB_EVT_DISABLED:
         s_usb_suspended = 0;
@@ -63,6 +66,12 @@ static rt_mode_step_t mode_usb_begin_enter(void)
 static rt_mode_step_t mode_usb_begin_exit(void)
 {
     bsp_usb_disable();
+    platform_set_irq_callback(PLATFORM_CB_IRQ_USB, NULL, NULL);
+    CtlReport_Claer_Func();
+    SendBusy_Claer_Func();
+#ifdef FEATURE_DISCONN_DETECT
+    platform_set_timer(bsp_usb_device_disconn_timeout, 0);
+#endif
     s_usb_suspended = 0;
     return RT_MODE_STEP_DONE;
 }

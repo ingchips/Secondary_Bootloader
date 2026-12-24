@@ -48,7 +48,7 @@ struct simple_queue
 {
     uint32_t last_pos;
     int item_size;
-    int msg_cnt;
+    volatile int msg_cnt;
     uint32_t read_pos;
     uint32_t write_pos;
     uint8_t data[0];

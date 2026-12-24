@@ -21,11 +21,25 @@ ingesb_status_t esb_radio_start(void);
 
 /**
  * @brief Stop ESB, release LLE hardware, hand ownership back to `PLATFORM_LLE_OWNER_BLE`.
+ *
+ * Acquires FACT before touching LLE registers. If 32K RC calibration is running,
+ * returns `PLATFORM_LLE_ERR_BUSY` without altering `comm_mode` or LLE ownership so
+ * the caller can retry cleanly once calibration finishes.
+ *
+ * @return `PLATFORM_LLE_OK` on clean stop, `PLATFORM_LLE_ERR_BUSY` while calibrating,
+ *         or another negative `platform_lle_status_t` on FACT error.
  */
-void esb_radio_stop(void);
+int esb_radio_stop(void);
 
 /**
- * @brief Clear cached ESB EM pointers without calling `ll_free()`.
+ * @brief  Check whether 2.4G has touched LLE/Controller heap since the last `btstack_reset()`.
+ * @return 1 if BLE must execute `btstack_reset()` before resuming (even across `2.4G -> USB -> BLE`),
+ *         0 otherwise.
+ */
+uint8_t esb_radio_needs_ble_reset(void);
+
+/**
+ * @brief Clear cached ESB EM pointers without calling `ll_free()`, and mark BLE reset done.
  *
  * Call after `btstack_reset()` completes (`HCI_RESET` Command Complete) so the next
  * switch to 2.4G re-allocates EM buffers cleanly from the reset Controller heap.
