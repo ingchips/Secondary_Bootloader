@@ -30,10 +30,4 @@ uint8_t *console_get_clear_tx_data(uint16_t *len);
  */
 void loop_uart_console(void);
 
-/**
- * @brief  Check whether a complete command line is waiting to be executed.
- * @return 1 if pending (blocks WFI/Deep Sleep until handled), 0 otherwise.
- */
-uint8_t uart_console_has_pending(void);
-
 #endif

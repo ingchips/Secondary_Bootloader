@@ -102,7 +102,6 @@ int esb_radio_stop(void)
         ingesb_switch_to_BLE();
         s_initialized = 0;
     }
-    ingesb_set_need_restore(0);
     if (platform_lle_get_owner() != PLATFORM_LLE_OWNER_BLE)
     {
         (void)platform_lle_set_owner(PLATFORM_LLE_OWNER_BLE);
@@ -123,25 +122,9 @@ void esb_radio_invalidate_em_ptrs(void)
     s_ble_reset_needed = 0;
 }
 
-void esb_radio_on_deep_sleep_wakeup(uint8_t reason)
+int esb_radio_wakeup_resume(void)
 {
-    if (reason == PLATFORM_WAKEUP_REASON_NORMAL &&
-        platform_lle_get_owner() == PLATFORM_LLE_OWNER_EXT_24G)
-    {
-        ingesb_set_need_restore(1);
-    }
-}
-
-int esb_radio_restore_if_needed(void)
-{
-    int ret;
-
-    if (!ingesb_get_need_restore())
-    {
-        return PLATFORM_LLE_OK;
-    }
-
-    ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
+    int ret = platform_lle_acquire_fact(ESB_FACT_TIMEOUT_US);
     if (ret != PLATFORM_LLE_OK)
     {
         if (ret != PLATFORM_LLE_ERR_BUSY)
@@ -154,22 +137,14 @@ int esb_radio_restore_if_needed(void)
     ingesb_lle_init();
     io_write(LLE_GLB_CTRL_ADDR, io_read(LLE_GLB_CTRL_ADDR) & ~0x10000000u);
     ingesb_set_address_enable();
-    ingesb_set_need_restore(0);
     return PLATFORM_LLE_OK;
 }
 
 int esb_radio_send_test(void)
 {
-    int ret;
-
     if (!s_initialized)
     {
         return PLATFORM_LLE_ERR_BUSY;
-    }
-    ret = esb_radio_restore_if_needed();
-    if (ret != PLATFORM_LLE_OK)
-    {
-        return ret;
     }
 
     s_tx_done = 0;
@@ -199,9 +174,4 @@ uint8_t esb_radio_is_idle(void)
         return (state == INGESB_STATE_IDLE) ? 1u : 0u;
     }
     return 1u;
-}
-
-uint8_t esb_radio_has_pending_evt(void)
-{
-    return s_tx_done ? 1u : 0u;
 }

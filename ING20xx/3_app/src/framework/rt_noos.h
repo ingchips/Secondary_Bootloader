@@ -63,19 +63,18 @@ void rt_noos_platform_maintenance(void);
 /**
  * @brief Attempt to enter Platform in-place Deep Sleep (or ROM-managed WFI fallback).
  *
- * Runs `platform_pre_suppress_cycles_and_sleep_processing()`, validates pending Host/Ctrl
- * events and @p can_sleep inside a critical section, then executes pre/post sleep hooks
+ * Runs `platform_pre_suppress_cycles_and_sleep_processing()`, checks for pending Host
+ * messages and Controller events inside a critical section, then runs pre/post sleep hooks
  * and `platform_os_idle_resumed_hook()` (which also drives periodic 32k RC calibration).
  * When Deep Sleep is disallowed or the window is too short, ROM `sysPreSleepProcessing()`
  * automatically falls back to `PLATFORM_CB_EVT_IDLE_PROC` (low-PLL WFI) with Platform's
  * private `platform_sleep_timer` bounding the wakeup deadline.
  *
  * @param max_cycles  Maximum sleep duration in 32768 Hz cycles (`(uint32_t)-1` for unbounded).
- * @param can_sleep   Optional final busy check run with IRQs disabled (may be NULL).
  * @return  0  Sleep procedure ran (Deep Sleep wakeup, WFI fallback, or Platform-aborted wakeup).
  * @return  1  Skipped because sleep was gated (`cycles == 0`, e.g. LLE gate or zero window).
- * @return -1  Skipped because a Host message, Controller event, or @p can_sleep was busy.
+ * @return -1  Skipped because a Host message or Controller event was pending.
  */
-int rt_noos_enter_platform_sleep(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep);
+int rt_noos_enter_platform_sleep(uint32_t max_cycles);
 
 #endif

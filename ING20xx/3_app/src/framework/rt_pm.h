@@ -128,18 +128,17 @@ void rt_pm_wfi_usb(f_rt_can_sleep_cb can_wfi);
  *
  * Always runs `rt_noos_platform_maintenance()` (so `platform_set_timer()` and 32K
  * calibration stay alive in both active and low-power 2.4G states), yields once if
- * Host messages are pending, and enters `rt_noos_enter_platform_sleep(max_cycles, can_sleep)`.
+ * Host messages are pending, and otherwise enters `rt_noos_enter_platform_sleep(max_cycles)`.
  * ROM `sysPreSleepProcessing()` selects Deep Sleep when allowed, or falls back to
  * `rt_pm_idle_proc()` (low-PLL WFI) when Deep Sleep is disallowed (active state,
  * LLE busy, short window, or 32K calibration).
  *
  * @param max_cycles  Maximum sleep budget in 32k cycles (`RT_PM_SLEEP_FOREVER` for
  *                    `platform_set_timer()` / GPIO wakeup, or a finite bound in cycles).
- * @param can_sleep   Optional final event-race check run with IRQs disabled.
  * @return 1 if Host messages became pending (caller must break out of its `while(1)` loop once to drain);
  *         0 otherwise.
  */
-uint8_t rt_pm_24g_idle(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep);
+uint8_t rt_pm_24g_idle(uint32_t max_cycles);
 
 /**
  * @brief Enter Platform sleep from BLE idle context (`RT_PM_SLEEP_FOREVER`).

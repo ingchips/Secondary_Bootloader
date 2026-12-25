@@ -56,20 +56,6 @@ void mode_24g_lowpower_disable(void)
     s_tx_deferred = 0;
 }
 
-/* Pending loop events checked under PRIMASK=1 right before entering sleep/WFI.
- * Active LLE TX/RX does NOT block WFI (independent clock domain); it only inhibits
- * Deep Sleep via `mode_24g_query_deep_sleep()`.
- */
-static uint8_t mode_24g_can_idle(void)
-{
-    if (rt_mode_is_switching() || uart_console_has_pending() ||
-        s_tick_flag || esb_radio_has_pending_evt())
-    {
-        return 0;
-    }
-    return 1;
-}
-
 static void mode_24g_handle_tick(void)
 {
     if (s_tick_flag)
@@ -84,7 +70,11 @@ static void mode_24g_handle_tick(void)
 
     if (s_tx_deferred && esb_radio_is_idle())
     {
-        int ret = esb_radio_send_test();
+        int ret = esb_radio_wakeup_resume();
+        if (ret == PLATFORM_LLE_OK)
+        {
+            ret = esb_radio_send_test();
+        }
         if (ret == PLATFORM_LLE_ERR_BUSY)
         {
             s_tx_defer_cnt++;
@@ -150,8 +140,8 @@ static uint8_t mode_24g_can_switch_out(void)
 
 static uint32_t mode_24g_query_deep_sleep(void)
 {
-    return (s_lowpower && esb_radio_is_idle() && !s_tx_deferred)
-        ? PLATFORM_ALLOW_DEEP_SLEEP : 0u;
+    return (s_lowpower && esb_radio_is_idle())
+        ? (PLATFORM_ALLOW_DEEP_SLEEP | PLATFORM_ALLOW_BLE_ONLY_SLEEP) : 0u;
 }
 
 static void mode_24g_run(void)
@@ -177,16 +167,10 @@ static void mode_24g_run(void)
         mode_24g_handle_tick();
 
         /* 4. Unified PM entry (Controller maintenance + ROM WFI / Deep Sleep) */
-        if (!mode_24g_can_idle())
+        uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
+        if (rt_pm_24g_idle(max_cycles))
         {
-            continue;
-        }
-        {
-            uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
-            if (rt_pm_24g_idle(max_cycles, mode_24g_can_idle))
-            {
-                break; /* Yield once to drain pending Host messages. */
-            }
+            break; /* Yield once to drain pending Host messages. */
         }
     }
 }
@@ -230,7 +214,7 @@ void mode_24g_test_short_window(void)
             break;
         }
         cycles = rt_pm_us_to_cycles((uint32_t)(deadline - now));
-        (void)rt_noos_enter_platform_sleep(cycles, mode_24g_can_idle);
+        (void)rt_noos_enter_platform_sleep(cycles);
         loops++;
     }
 

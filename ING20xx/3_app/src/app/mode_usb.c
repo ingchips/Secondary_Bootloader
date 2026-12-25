@@ -10,6 +10,7 @@
 
 static volatile uint8_t s_usb_suspended = 0;
 static volatile uint64_t s_usb_suspend_since_us = 0;
+static volatile uint8_t s_usb_enable_lowpower = 0;
 
 static void usb_event_cb(uint8_t event)
 {
@@ -30,6 +31,7 @@ static void usb_event_cb(uint8_t event)
     case USB_EVT_TX_CONTINUE:
     case USB_EVT_ENABLED:
     case USB_EVT_DISABLED:
+        s_usb_enable_lowpower = 0;
         s_usb_suspended = 0;
         break;
     default:
@@ -37,23 +39,19 @@ static void usb_event_cb(uint8_t event)
     }
 }
 
-static uint64_t read_suspend_since_us(void)
-{
-    uint32_t primask = __get_PRIMASK();
-    uint64_t ts;
-    __disable_irq();
-    ts = s_usb_suspend_since_us;
-    __set_PRIMASK(primask);
-    return ts;
-}
-
 static uint8_t mode_usb_can_wfi(void)
 {
-    if (!s_usb_suspended || rt_mode_is_switching() || uart_console_has_pending())
+    if (!s_usb_suspended)
     {
         return 0;
     }
-    return 1;
+
+    if (!s_usb_enable_lowpower &&
+        platform_get_us_time() - s_usb_suspend_since_us >= USB_SUSPEND_WFI_DELAY_US)
+    {
+        s_usb_enable_lowpower = 1;
+    }
+    return s_usb_enable_lowpower;
 }
 
 static rt_mode_step_t mode_usb_begin_enter(void)
@@ -88,8 +86,7 @@ static void mode_usb_run(void)
             break;
         }
 
-        if (s_usb_suspended &&
-            (platform_get_us_time() - read_suspend_since_us() >= USB_SUSPEND_WFI_DELAY_US))
+        if (s_usb_suspended)
         {
             rt_pm_wfi_usb(mode_usb_can_wfi);
         }

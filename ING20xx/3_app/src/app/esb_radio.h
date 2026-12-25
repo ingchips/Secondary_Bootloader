@@ -4,8 +4,7 @@
  *
  * Encapsulates ING20xx ESB initialization, packet transmission, TX-done polling,
  * Companion `platform_lle_set_owner()` / `platform_lle_acquire_fact()` handoff,
- * post-Deep-Sleep `esb_need_restore` ISR guard, and EM pointer invalidation across
- * `btstack_reset()`.
+ * and EM pointer invalidation across `btstack_reset()`.
  */
 #ifndef ESB_RADIO_H
 #define ESB_RADIO_H
@@ -49,11 +48,7 @@ void esb_radio_invalidate_em_ptrs(void);
 /**
  * @brief Start a single non-blocking ESB test packet transmission.
  *
- * Automatically restores ESB LLE registers via `esb_radio_restore_if_needed()` if the
- * chip just woke up from Deep Sleep.
- *
- * @return `PLATFORM_LLE_OK` if TX started, `PLATFORM_LLE_ERR_BUSY` if deferred
- *         (e.g. 32K RC calibration running), or another negative status on error.
+ * @return `PLATFORM_LLE_OK` if TX started, `PLATFORM_LLE_ERR_BUSY` otherwise.
  */
 int esb_radio_send_test(void);
 
@@ -69,25 +64,9 @@ void esb_radio_poll(void);
 uint8_t esb_radio_is_idle(void);
 
 /**
- * @brief  Check whether an ESB ISR completion event is waiting to be polled.
- * @return 1 if a completion event is pending, 0 otherwise.
+ * @brief Acquire FACT and re-initialize the idle ESB radio from the IRQ-enabled main loop.
+ * @return `PLATFORM_LLE_OK` on success, negative `platform_lle_status_t` on FACT error.
  */
-uint8_t esb_radio_has_pending_evt(void);
-
-/**
- * @brief Notify ESB of a Deep Sleep wakeup (invoked from `board_after_wakeup` under `PRIMASK=1`).
- *
- * Marks `esb_need_restore = 1` on `PLATFORM_WAKEUP_REASON_NORMAL` while `EXT_24G` owns LLE,
- * covering the early interrupt window before `esb_radio_restore_if_needed()` runs.
- *
- * @param reason  Wakeup reason (`PLATFORM_WAKEUP_REASON_NORMAL` or `PLATFORM_WAKEUP_REASON_ABORTED`).
- */
-void esb_radio_on_deep_sleep_wakeup(uint8_t reason);
-
-/**
- * @brief Acquire FACT via Companion and re-initialize ESB LLE registers if needed after Deep Sleep.
- * @return 0 on success (or no restore needed), negative `platform_lle_status_t` on FACT error.
- */
-int esb_radio_restore_if_needed(void);
+int esb_radio_wakeup_resume(void);
 
 #endif

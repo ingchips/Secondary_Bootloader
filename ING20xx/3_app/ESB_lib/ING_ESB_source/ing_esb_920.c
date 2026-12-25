@@ -1167,17 +1167,6 @@ void ingesb_set_parameter(INGESB_Config_t *config)
     Local_config.rx_payload_mtu = ING_ESB_MAX_ACK_PAYLOAD_LEN;
 }
 static uint32_t reg_backup[20] = {0};
-static volatile uint8_t s_esb_need_restore = 0;
-
-void ingesb_set_need_restore(uint8_t need)
-{
-    s_esb_need_restore = need ? 1u : 0u;
-}
-
-uint8_t ingesb_get_need_restore(void)
-{
-    return s_esb_need_restore;
-}
 
 void ingesb_invalidate_em_ptrs(void)
 {
@@ -1306,32 +1295,12 @@ ADDITIONAL_ATTRIBUTE uint8_t ing_ble_esb_state_get(void)
 
 #define IRQ_OFFSET      16
 
-#define IRQ_LLE_ERR     (6 + IRQ_OFFSET)
 #define IRQ_LLE_FUN     (LLE_IRQ_N_ESB + IRQ_OFFSET)
-#define IRQ_LLE_AES     (30 + IRQ_OFFSET)
 
 ADDITIONAL_ATTRIBUTE static uint32_t _ESB_IrqHandler(int irq)
 {
     if (MODE_ESB == comm_mode)
     {
-        /* Post-Deep-Sleep restore window: absorb stray LLE/ERR/AES IRQs without
-         * calling ESB callbacks or falling through to ROM BLE ISR.
-         * TBCU (33+16) and POW_CS (22+16) are never intercepted.
-         */
-        if (s_esb_need_restore)
-        {
-            if (irq == IRQ_LLE_FUN || irq == IRQ_LLE_ERR || irq == IRQ_LLE_AES)
-            {
-                if (irq == IRQ_LLE_ERR)
-                {
-                    lle_reg->LLE_ECPT_LOC_0.r = 0;
-                }
-                lle_reg->LLE_INT_CLR.r = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 6) | (1u << 8) | (1u << 10);
-                return 1;
-            }
-            return 0;
-        }
-
         switch (irq)
         {
             case IRQ_LLE_FUN:
@@ -1350,7 +1319,6 @@ ingesb_status_t ingesb_switch_to_ESB(INGESB_Config_t *config)
     if (comm_esb_start() != 0)
         return INGESB_MODE_ERROR;
     comm_mode = MODE_ESB;
-    s_esb_need_restore = 0;
     io_write(0x40110000, (io_read(0x40110000)&0xEFFFFFFF));
     return INGESB_SUCCESS;
 }
@@ -1364,7 +1332,6 @@ ingesb_status_t ingesb_switch_to_BLE(void)
     if(ingesb_state == INGESB_STATE_RX)
         return INGESB_ERROR_RX_GOING;
 
-    s_esb_need_restore = 0;
     comm_mode = MODE_BLE;
     comm_esb_stop();
     return INGESB_SUCCESS;

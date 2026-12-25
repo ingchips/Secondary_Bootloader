@@ -4,7 +4,7 @@
  *
  * Centralizes SoC initialization (PLL, Flash clock, BOR, DCDC, UART0) and adapts
  * the vendor `app_main.c` hooks (`app_power_on_init`, `app_sys_sleep_prepare`,
- * `app_sys_wakeup_callback`, `app_hardware_init`) into `rt_pm_board_ops_t`.
+ * `app_sys_wakeup_callback`) into the board initialization and PM callbacks.
  */
 #ifndef BOARD_H
 #define BOARD_H

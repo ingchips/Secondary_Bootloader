@@ -7,14 +7,12 @@ static const rt_pm_board_ops_t *s_board_ops = NULL;
 static f_rt_pm_mode_query_cb s_mode_query_cb = NULL;
 static f_rt_pm_sleep_allowed_cb s_user_sleep_allowed_cb = NULL;
 static uint8_t s_sleep_prepared = 0;
-static uint8_t s_prepared_mode = PLATFORM_DEEP_SLEEP;
 static rt_pm_stats_t s_pm_stats = {0};
 
 void rt_pm_init(const rt_pm_board_ops_t *ops)
 {
     s_board_ops = ops;
     s_sleep_prepared = 0;
-    s_prepared_mode = PLATFORM_DEEP_SLEEP;
 }
 
 void rt_pm_set_mode_query_cb(f_rt_pm_mode_query_cb cb)
@@ -98,20 +96,17 @@ _RAM_CODE_ uint32_t rt_pm_query_deep_sleep_allowed(void *dummy, void *user_data)
 
 _RAM_CODE_ uint32_t rt_pm_before_deep_sleep(void *data, void *user_data)
 {
+    (void)data;
     (void)user_data;
-    s_prepared_mode = (uint8_t)(uintptr_t)data;
     s_sleep_prepared = 1;
     s_pm_stats.before_cnt++;
 
-    if (s_prepared_mode != PLATFORM_BLE_ONLY_SLEEP)
+    if (s_board_ops != NULL && s_board_ops->before_sleep != NULL)
     {
-        if (s_board_ops != NULL && s_board_ops->before_sleep != NULL)
-        {
-            s_board_ops->before_sleep();
-        }
-        GIO_EnableRetentionGroupB(1);
-        GIO_EnableRetentionGroupA(1);
+        s_board_ops->before_sleep();
     }
+    GIO_EnableRetentionGroupB(1);
+    GIO_EnableRetentionGroupA(1);
     return 0;
 }
 
@@ -128,46 +123,39 @@ uint32_t rt_pm_on_deep_sleep_wakeup(void *data, void *user_data)
 
     s_sleep_prepared = 0;
 
-    if (s_prepared_mode != PLATFORM_BLE_ONLY_SLEEP)
+    GIO_EnableRetentionGroupA(0);
+    GIO_EnableRetentionGroupB(0);
+
+    if (info->reason == PLATFORM_WAKEUP_REASON_NORMAL)
     {
-        GIO_EnableRetentionGroupA(0);
-        GIO_EnableRetentionGroupB(0);
-
-        if (info->reason == PLATFORM_WAKEUP_REASON_NORMAL)
+        s_pm_stats.wakeup_normal_cnt++;
+        s_pm_stats.last_wakeup_mode = info->mode;
+        if (info->mode == PLATFORM_BLE_ONLY_SLEEP)
         {
-            s_pm_stats.wakeup_normal_cnt++;
-            s_pm_stats.last_wakeup_mode = info->mode;
-        }
-        else
-        {
-            s_pm_stats.wakeup_aborted_cnt++;
-        }
-
-        if (s_board_ops != NULL && s_board_ops->after_wakeup != NULL)
-        {
-            s_board_ops->after_wakeup(info->reason);
+            s_pm_stats.ble_only_wakeup_cnt++;
         }
     }
     else
     {
-        s_pm_stats.ble_only_wakeup_cnt++;
+        s_pm_stats.wakeup_aborted_cnt++;
+    }
+
+    if (s_board_ops != NULL && s_board_ops->after_wakeup != NULL)
+    {
+        s_board_ops->after_wakeup(info->reason);
     }
     return 0;
 }
 
-uint8_t rt_pm_24g_idle(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep)
+uint8_t rt_pm_24g_idle(uint32_t max_cycles)
 {
     rt_noos_platform_maintenance();
     if (rt_noos_has_pending_host_msg())
     {
         return 1;
     }
-    if (can_sleep != NULL && !can_sleep())
-    {
-        return 0;
-    }
 
-    if (rt_noos_enter_platform_sleep(max_cycles, can_sleep) == 1)
+    if (rt_noos_enter_platform_sleep(max_cycles) == 1)
     {
         s_pm_stats.sleep_skip_cnt++;
     }
@@ -176,5 +164,5 @@ uint8_t rt_pm_24g_idle(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep)
 
 void rt_pm_ble_idle(void)
 {
-    (void)rt_noos_enter_platform_sleep(RT_PM_SLEEP_FOREVER, NULL);
+    (void)rt_noos_enter_platform_sleep(RT_PM_SLEEP_FOREVER);
 }

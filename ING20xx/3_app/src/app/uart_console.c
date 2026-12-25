@@ -155,11 +155,6 @@ static void append_data(str_buf_t *buf, const char *d, const uint16_t len)
     }
 }
 
-uint8_t uart_console_has_pending(void)
-{
-    return s_cmd_pending ? 1u : 0u;
-}
-
 void loop_uart_console(void)
 {
     if (s_cmd_pending)

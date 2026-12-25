@@ -220,7 +220,7 @@ ADDITIONAL_ATTRIBUTE void rt_noos_platform_maintenance(void)
     platform_controller_run();
 }
 
-ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep)
+ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(uint32_t max_cycles)
 {
     uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing(max_cycles);
     if (cycles == 0u)
@@ -229,7 +229,7 @@ ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(uint32_t max_cycles, f_rt_
     }
 
     enter_critical();
-    if (rt_noos_has_pending_host_msg() || g_ctrl_pending || (can_sleep && !can_sleep()))
+    if (rt_noos_has_pending_host_msg() || g_ctrl_pending)
     {
         leave_critical();
         return -1;

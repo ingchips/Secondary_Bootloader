@@ -501,19 +501,6 @@ void ingesb_lle_init(void);
 void ingesb_invalidate_em_ptrs(void);
 
 /**
- * @brief Set or clear the post-Deep-Sleep LLE restore guard flag.
- *
- * While set in `MODE_ESB`, stray LLE/ERR/AES interrupts are acknowledged safely
- * without invoking ESB callbacks or falling through to the ROM BLE ISR.
- */
-void ingesb_set_need_restore(uint8_t need);
-
-/**
- * @brief Query whether ESB LLE registers still require post-Deep-Sleep restoration.
- */
-uint8_t ingesb_get_need_restore(void);
-
-/**
  ****************************************************************************************
  * @brief set the ack data at RX callback, just for PRX.
  *
