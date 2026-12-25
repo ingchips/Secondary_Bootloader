@@ -139,7 +139,7 @@ static uint8_t mode_24g_can_switch_out(void)
 
 static uint32_t mode_24g_query_deep_sleep(void)
 {
-    return (s_lowpower && esb_radio_is_idle() && !s_tx_deferred)
+    return (s_lowpower && esb_radio_is_idle())
         ? PLATFORM_ALLOW_DEEP_SLEEP : 0u;
 }
 
