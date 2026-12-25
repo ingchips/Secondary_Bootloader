@@ -147,9 +147,9 @@ uint32_t rt_pm_on_deep_sleep_wakeup(void *data, void *user_data)
     return 0;
 }
 
-void rt_pm_24g_idle(uint32_t max_cycles)
+void rt_pm_24g_idle(void)
 {
-    if (rt_noos_enter_platform_sleep(max_cycles) == 1)
+    if (rt_noos_enter_platform_sleep() == 1)
     {
         s_pm_stats.sleep_skip_cnt++;
     }
@@ -157,5 +157,5 @@ void rt_pm_24g_idle(uint32_t max_cycles)
 
 void rt_pm_ble_idle(void)
 {
-    (void)rt_noos_enter_platform_sleep(RT_PM_SLEEP_FOREVER);
+    (void)rt_noos_enter_platform_sleep();
 }

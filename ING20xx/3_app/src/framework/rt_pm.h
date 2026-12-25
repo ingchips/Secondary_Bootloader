@@ -24,9 +24,6 @@
 #include <stdint.h>
 #include "rt_noos.h"
 
-/** Unbounded sleep cycle budget (wakeup governed by `platform_set_timer()` / GPIO / BLE). */
-#define RT_PM_SLEEP_FOREVER     ((uint32_t)-1)
-
 /**
  * @brief Diagnostic counters for Deep Sleep and gated sleep skips.
  */
@@ -37,7 +34,7 @@ typedef struct
     uint32_t wakeup_aborted_cnt;     /**< Number of aborted wakeups after sleep prep. */
     uint32_t aborted_unprepared_cnt; /**< Wakeup callbacks fired without prior sleep prep. */
     uint32_t ble_only_wakeup_cnt;    /**< BLE-only sleep wakeups (MCU domain stayed on). */
-    uint32_t sleep_skip_cnt;         /**< Skipped sleep attempts when Platform returned 0 cycles. */
+    uint32_t sleep_skip_cnt;         /**< 2.4G sleep windows shorter than 100 RT clock cycles. */
     uint8_t  last_wakeup_mode;       /**< `info->mode` from the most recent normal wakeup. */
 } rt_pm_stats_t;
 
@@ -126,19 +123,16 @@ void rt_pm_wfi_usb(f_rt_can_sleep_cb can_wfi);
 /**
  * @brief Unified idle power-management entry for 2.4G bare-metal `while(1)` loops.
  *
- * Enters `rt_noos_enter_platform_sleep(max_cycles)`. ROM `sysPreSleepProcessing()`
+ * Enters `rt_noos_enter_platform_sleep()`. ROM `sysPreSleepProcessing()`
  * selects Deep Sleep when allowed, or falls back to `rt_pm_idle_proc()` (low-PLL WFI)
- * when Deep Sleep is disallowed (active state, LLE busy, short window, or 32K calibration).
+ * when Deep Sleep is disallowed (active state, LLE busy, or 32K calibration).
  * Call `rt_noos_platform_maintenance()` at the top of the 2.4G loop so `platform_set_timer()`
  * callbacks are processed before entering sleep.
- *
- * @param max_cycles  Maximum sleep budget in 32k cycles (`RT_PM_SLEEP_FOREVER` for
- *                    `platform_set_timer()` / GPIO wakeup, or a finite bound in cycles).
  */
-void rt_pm_24g_idle(uint32_t max_cycles);
+void rt_pm_24g_idle(void);
 
 /**
- * @brief Enter Platform sleep from BLE idle context (`RT_PM_SLEEP_FOREVER`).
+ * @brief Enter Platform sleep from BLE idle context.
  */
 void rt_pm_ble_idle(void);
 

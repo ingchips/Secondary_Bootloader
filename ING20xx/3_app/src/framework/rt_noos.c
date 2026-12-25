@@ -220,10 +220,10 @@ ADDITIONAL_ATTRIBUTE void rt_noos_platform_maintenance(void)
     platform_controller_run();
 }
 
-ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(uint32_t max_cycles)
+ADDITIONAL_ATTRIBUTE int rt_noos_enter_platform_sleep(void)
 {
-    uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing(max_cycles);
-    if (cycles == 0u)
+    uint32_t cycles = platform_pre_suppress_cycles_and_sleep_processing((uint32_t)-1);
+    if (cycles < 100u)
     {
         return 1;
     }

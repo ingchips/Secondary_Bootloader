@@ -37,7 +37,7 @@ void mode_24g_lowpower_disable(void);
 void mode_24g_print_stats(void);
 
 /**
- * @brief Run the short-window (<100 cycles / ~2 ms) WFI fallback self-test.
+ * @brief Test the sleep guard with a Platform timer shorter than 100 RT clock cycles.
  */
 void mode_24g_test_short_window(void);
 

@@ -8,8 +8,7 @@
 
 #define LP_PERIOD_US            500000u
 #define LP_PERIOD_SLOTS         (LP_PERIOD_US / 625u)
-#define LP_SHORT_TEST_US        2000u
-#define LP_DEFER_WFI_CYCLES     200u    /* ~6.1 ms WFI cap while TX waits for 32K calibration */
+#define LP_SHORT_TEST_SLOTS     3u      /* 1.875 ms, below 100 RT clock cycles */
 #define MODE_24G_EXIT_TIMEOUT_US 200000u /* Wait out ~33 ms 32K calibration before exiting */
 
 static uint8_t s_lowpower = 0;
@@ -178,8 +177,7 @@ static void mode_24g_run(void)
         /* 5. Enter WFI / Deep Sleep only when application allows PM */
         if (app_busy == 0)
         {
-            uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
-            rt_pm_24g_idle(max_cycles);
+            rt_pm_24g_idle();
         }
     }
 }
@@ -199,11 +197,15 @@ void mode_24g_print_stats(void)
                     (unsigned)s->last_wakeup_mode);
 }
 
+static void short_window_timer_cb(void)
+{
+    /* The timer deadline limits the sleep window reported by Platform. */
+}
+
 void mode_24g_test_short_window(void)
 {
     uint64_t start;
-    uint64_t deadline;
-    uint32_t loops = 0;
+    int result;
 
     if (rt_mode_current() != RT_MODE_24G)
     {
@@ -213,24 +215,13 @@ void mode_24g_test_short_window(void)
     mode_24g_lowpower_disable();
 
     start = platform_get_us_time();
-    deadline = start + LP_SHORT_TEST_US;
-    while (platform_get_us_time() < deadline)
-    {
-        uint64_t now = platform_get_us_time();
-        uint32_t cycles;
-        if (now >= deadline)
-        {
-            break;
-        }
-        cycles = rt_pm_us_to_cycles((uint32_t)(deadline - now));
-        (void)rt_noos_enter_platform_sleep(cycles);
-        loops++;
-    }
+    platform_set_timer(short_window_timer_cb, LP_SHORT_TEST_SLOTS);
+    result = rt_noos_enter_platform_sleep();
+    platform_set_timer(short_window_timer_cb, 0);
 
-    platform_printf("short ok: elapsed=%luus loops=%lu skip=%lu\r\n",
-                    (unsigned long)(platform_get_us_time() - start),
-                    (unsigned long)loops,
-                    (unsigned long)rt_pm_get_stats()->sleep_skip_cnt);
+    platform_printf("short %s: elapsed=%luus result=%d\r\n",
+                    result == 1 ? "ok" : "failed",
+                    (unsigned long)(platform_get_us_time() - start), result);
 }
 
 static const rt_mode_ops_t s_mode_24g_ops = {

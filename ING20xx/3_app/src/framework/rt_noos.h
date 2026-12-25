@@ -66,15 +66,14 @@ void rt_noos_platform_maintenance(void);
  * Runs `platform_pre_suppress_cycles_and_sleep_processing()`, checks for pending Host
  * messages and Controller events inside a critical section, then runs pre/post sleep hooks
  * and `platform_os_idle_resumed_hook()` (which also drives periodic 32k RC calibration).
- * When Deep Sleep is disallowed or the window is too short, ROM `sysPreSleepProcessing()`
+ * When Deep Sleep is disallowed, ROM `sysPreSleepProcessing()`
  * automatically falls back to `PLATFORM_CB_EVT_IDLE_PROC` (low-PLL WFI) with Platform's
  * private `platform_sleep_timer` bounding the wakeup deadline.
  *
- * @param max_cycles  Maximum sleep duration in 32768 Hz cycles (`(uint32_t)-1` for unbounded).
  * @return  0  Sleep procedure ran (Deep Sleep wakeup, WFI fallback, or Platform-aborted wakeup).
- * @return  1  Skipped because sleep was gated (`cycles == 0`, e.g. LLE gate or zero window).
+ * @return  1  Skipped because Platform returned fewer than 100 RT clock cycles.
  * @return -1  Skipped because a Host message or Controller event was pending.
  */
-int rt_noos_enter_platform_sleep(uint32_t max_cycles);
+int rt_noos_enter_platform_sleep(void);
 
 #endif
