@@ -140,20 +140,29 @@ static uint8_t mode_24g_can_switch_out(void)
 
 static uint32_t mode_24g_query_deep_sleep(void)
 {
-    return (s_lowpower && esb_radio_is_idle())
-        ? (PLATFORM_ALLOW_DEEP_SLEEP | PLATFORM_ALLOW_BLE_ONLY_SLEEP) : 0u;
+    return (s_lowpower && esb_radio_is_idle() && !s_tx_deferred)
+        ? PLATFORM_ALLOW_DEEP_SLEEP : 0u;
 }
 
 static void mode_24g_run(void)
 {
     while (rt_mode_current() == RT_MODE_24G)
     {
-        /* 1. Application tasks */
+        uint32_t app_busy;
+
+        /* 1. Platform maintenance first so platform_set_timer() fires on this iteration */
+        rt_noos_platform_maintenance();
+        if (rt_noos_has_pending_host_msg())
+        {
+            break; /* Yield once to drain pending Host messages. */
+        }
+
+        /* 2. Application tasks */
         loop_uart_console();
-        app_main_loop();
+        app_busy = app_main_loop();
         esb_radio_poll();
 
-        /* 2. Mode switch takes priority over new TX or sleep */
+        /* 3. Mode switch takes priority over new TX or sleep */
         if (rt_mode_is_switching())
         {
             if (rt_mode_process_switch())
@@ -163,14 +172,14 @@ static void mode_24g_run(void)
             continue;
         }
 
-        /* 3. Periodic 2.4G work (including retry after 32K calibration deferral) */
+        /* 4. Periodic 2.4G work (including retry after 32K calibration deferral) */
         mode_24g_handle_tick();
 
-        /* 4. Unified PM entry (Controller maintenance + ROM WFI / Deep Sleep) */
-        uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
-        if (rt_pm_24g_idle(max_cycles))
+        /* 5. Enter WFI / Deep Sleep only when application allows PM */
+        if (app_busy == 0)
         {
-            break; /* Yield once to drain pending Host messages. */
+            uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
+            rt_pm_24g_idle(max_cycles);
         }
     }
 }

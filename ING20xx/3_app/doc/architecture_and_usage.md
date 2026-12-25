@@ -80,7 +80,7 @@ flowchart TD
 调度设计遵循两条原则：
 
 1. **BLE 模式下 Controller 优先级高于 Host**。`queue_recv_msg()` 每次先执行 `platform_controller_run()`，再处理 Host 消息队列，与 FreeRTOS 架构下 Controller 高优先级、Host 低优先级保持一致。
-2. **2.4G / USB 业务由 `while(1)` 主循环直接驱动**。扫描、状态机和收发轮询在裸机循环中直接执行，无需消息队列调度；2.4G 仅在空闲进入 `rt_pm_24g_idle()` 时执行一次 Controller 维护，以驱动 `platform_set_timer()` 回调与低功耗状态机。
+2. **2.4G / USB 业务由 `while(1)` 主循环直接驱动**。扫描、状态机和收发轮询在裸机循环中直接执行，无需消息队列调度；2.4G 在每轮主循环顶部调用 `rt_noos_platform_maintenance()` 推进 `platform_set_timer()` 定时回调，使定时事件在同轮即可被业务消费，循环底部在 `app_main_loop() == 0` 时调用 `rt_pm_24g_idle()` 进入低功耗。
 
 ---
 
@@ -96,12 +96,12 @@ flowchart TD
 
 ### 2.2 `sleep_allowed` 控制 WFI 与 Deep Sleep
 
-2.4G 与 BLE 共享同一条 Platform 睡眠链。每次进入低功耗入口都会依次执行 Controller 维护与 ROM 睡眠评估，使 `platform_set_timer()` 定时回调和 32K 周期校准在活跃态与低功耗态下均持续生效；具体进入 Deep Sleep 还是退化为降频 WFI，由模式查询回调、用户 `sleep_allowed` 回调与 ROM `sysPreSleepProcessing()` 共同判定：
+2.4G 与 BLE 共享同一条 Platform 睡眠链。2.4G 在循环顶部调用 `rt_noos_platform_maintenance()` 推进 `platform_set_timer()` 与状态机，循环底部在业务允许进低功耗（`app_main_loop() == 0`）时调用 `rt_pm_24g_idle()` 进入 ROM 睡眠评估；具体进入 Deep Sleep 还是退化为降频 WFI，由模式查询回调、用户 `sleep_allowed` 回调与 ROM `sysPreSleepProcessing()` 共同判定：
 
 ```mermaid
 flowchart LR
-    CALL["进入低功耗<br/>rt_pm_24g_idle / rt_pm_ble_idle"] --> MAINT["Controller 维护 + pre_suppress"]
-    MAINT --> GATE{"cycles == 0?"}
+    CALL["进入低功耗<br/>rt_pm_24g_idle / rt_pm_ble_idle"] --> PRE["pre_suppress 评估"]
+    PRE --> GATE{"cycles == 0?"}
     GATE -->|"是"| SKIP["直接返回，跳过本次睡眠"]
     GATE -->|"否"| ROM["ROM sysPreSleepProcessing()"]
     ROM -->|"模式与用户允许、时间够、无校准"| DS["原位 Deep Sleep<br/>32-bit AON1_SLEEP_TIME 定时 / GPIO 唤醒"]
@@ -127,8 +127,8 @@ flowchart LR
 2.4G 与 BLE 共用芯片 LLE 硬件，深睡唤醒与模式切换时的硬件隔离由三部分协同保证：
 
 1. **LLE 所有权隔离（Companion `Patch[7]`）**。进入 2.4G 时调用 `platform_lle_set_owner(PLATFORM_LLE_OWNER_EXT_24G)`。深睡唤醒后发生 `CACT -> FACT` 电源域切换时，`POW_CS_IRQHandler` 补丁识别当前所有者为 2.4G，跳过 ROM BLE 的 `LLE_GLB_CTRL`/`LLE_INT_MASK` 重写与 `bleIpOnActivated()` 流程，仅完成电源域与共享内存桥切换。
-2. **双重中断屏蔽（`LL_DBG_FLAGS` + ESB 向量拦截）**。进入 2.4G 前调用 `platform_config(PLATFORM_CFG_LL_DBG_FLAGS, 32)` 开启 ROM 原生 `DBG_FLAG_ISOLATED`，屏蔽 `LLEFUN_IRQHandler` 中的 `RXPKT / EVENT / ERR`；同时 `ing_esb_920.c` 在深睡唤醒后的恢复窗口内拦截 `IRQ_LLE_FUN / IRQ_LLE_ERR / IRQ_LLE_AES`。退出 2.4G 时显式恢复 `0x10`。
-3. **按需 `CACT -> FACT` 恢复与 32K 校准避让**。芯片从 Deep Sleep 唤醒后处于 `CPU_ACTIVE (CACT)`，不可直接读写 LLE 寄存器。`board_after_wakeup()` 仅置位 `esb_need_restore = 1`；待实际发包时，`esb_radio_restore_if_needed()` 调用 `platform_lle_acquire_fact()` 切至 `FULL_ACTIVE (FACT)` 并确认无 32K 校准后，再执行 `ingesb_lle_init()`。若遇约 33 ms 的 32K 校准窗口，接口返回 `PLATFORM_LLE_ERR_BUSY`，上层标记 `s_tx_deferred` 并以 ~6 ms 短 WFI 避让重试。
+2. **BLE 中断隔离（`LL_DBG_FLAGS`）**。进入 2.4G 前调用 `platform_config(PLATFORM_CFG_LL_DBG_FLAGS, 32)` 开启 ROM 原生 `DBG_FLAG_ISOLATED`，屏蔽 `LLEFUN_IRQHandler` 中的 `RXPKT / EVENT / ERR`，不侵入 `ESB_lib` 中断处理。退出 2.4G 时显式恢复 `0x10`。
+3. **`CACT -> FACT` 恢复与 32K 校准避让**。芯片从 Deep Sleep 唤醒后处于 `CPU_ACTIVE (CACT)`，不可直接读写 LLE 寄存器。发包前先调用 `esb_radio_wakeup_resume()`，通过 `platform_lle_acquire_fact()` 切至 `FULL_ACTIVE (FACT)` 并确认无 32K 校准后，再执行 `ingesb_lle_init()` 与地址使能。若遇约 33 ms 的 32K 校准窗口，接口返回 `PLATFORM_LLE_ERR_BUSY`，上层保持 `s_tx_deferred` 并以 ~6 ms 短 WFI 避让重试。
 
 ---
 
@@ -138,33 +138,28 @@ flowchart LR
 
 ### 4.1 2.4G `while(1)` 主循环接入
 
-在 [mode_24g.c](../src/app/mode_24g.c) 的 `mode_24g_can_idle()` 与 `mode_24g_run()` 中添加业务：
+在 [mode_24g.c](../src/app/mode_24g.c) 的 `mode_24g_run()` 中直接添加业务。业务处于活跃轮询或高速外设工作时，使 `app_main_loop()` 返回非 0 即可跳过低功耗入口保持全速运行：
 
 ```c
-/* 检查需主循环立即处理的待决事件；ESB 收发期间无需返回 0 */
-static uint8_t mode_24g_can_idle(void)
-{
-    if (rt_mode_is_switching() || uart_console_has_pending() ||
-        s_tick_flag || esb_radio_has_pending_evt() ||
-        user_has_pending_event())
-    {
-        return 0;
-    }
-    return 1;
-}
-
 static void mode_24g_run(void)
 {
     while (rt_mode_current() == RT_MODE_24G)
     {
-        /* 1. 客户实时业务 */
+        uint32_t app_busy;
+
+        /* 1. 先执行 Platform 维护，使到期的 platform_set_timer() 回调在同轮生效 */
+        rt_noos_platform_maintenance();
+        if (rt_noos_has_pending_host_msg())
+            break; /* 有待处理 Host 消息时让出一次循环 */
+
+        /* 2. 客户实时业务 */
         keyboard_scan();
         mouse_scan();
         user_event_process();
-        app_main_loop();
+        app_busy = app_main_loop();
         esb_radio_poll();
 
-        /* 2. 模式切换优先处理 */
+        /* 3. 模式切换优先处理 */
         if (rt_mode_is_switching())
         {
             if (rt_mode_process_switch())
@@ -172,16 +167,15 @@ static void mode_24g_run(void)
             continue;
         }
 
-        /* 3. 定时业务与 32K 校准避让重发 */
+        /* 4. 定时业务与 32K 校准避让重发 */
         mode_24g_handle_tick();
 
-        /* 4. 统一低功耗入口（WFI 或 Deep Sleep 由 mode + user sleep_allowed 决定） */
-        if (user_periph_is_busy() || !mode_24g_can_idle())
-            continue;
-
-        uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
-        if (rt_pm_24g_idle(max_cycles, mode_24g_can_idle))
-            break; /* 有待处理 Host 消息时让出一次循环 */
+        /* 5. 业务允许时进入低功耗（WFI 或 Deep Sleep 由 mode + user sleep_allowed 决定） */
+        if (app_busy == 0)
+        {
+            uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
+            rt_pm_24g_idle(max_cycles);
+        }
     }
 }
 ```
@@ -224,12 +218,11 @@ rt_pm_set_user_sleep_allowed_cb(app_sleep_allowed);
 
 ### 4.5 深睡与唤醒 IO 保持配对机制
 
-`rt_pm.c` 通过 `s_sleep_prepared` 跟踪是否执行过睡前准备，与 `PLATFORM_CFG_ALWAYS_CALL_WAKEUP` 配合保证 IO Retention 严格配对释放：
+`rt_pm.c` 通过 `s_sleep_prepared` 跟踪是否执行过睡前准备，对 `PLATFORM_DEEP_SLEEP` 与 `PLATFORM_BLE_ONLY_SLEEP` 统一执行 IO Retention 锁存与释放，配合 `PLATFORM_CFG_ALWAYS_CALL_WAKEUP` 保证严格配对：
 
 | 唤醒场景 | 框架执行动作 |
 | :--- | :--- |
-| 正常深睡并唤醒 (`NORMAL`) | 解除 Group A/B IO Retention → 标记 ESB 待按需恢复 LLE → `setup_peripherals()` → `app_sys_wakeup_callback(NORMAL)` |
-| 已执行睡前准备但深睡被中止 (`ABORTED`) | 解除 Group A/B IO Retention → `app_hardware_init()` → `app_sys_wakeup_callback(ABORTED)` |
+| 已执行睡前准备并唤醒 (`NORMAL` / `ABORTED`) | 解除 Group A/B IO Retention → `setup_peripherals()` → `app_sys_wakeup_callback(reason)` |
 | 未执行睡前准备即返回唤醒回调 | 仅累加 `aborted_unprepared_cnt`，不触碰 IO 或外设 |
 
 ---
@@ -242,13 +235,14 @@ rt_pm_set_user_sleep_allowed_cb(app_sleep_allowed);
 | :--- | :--- | :--- |
 | `rt_pm.h` | `rt_pm_init(ops)` | 绑定板级 `before_sleep` / `after_wakeup` 回调 |
 | `rt_pm.h` | `rt_pm_set_user_sleep_allowed_cb(cb)` | 注册应用层 WFI vs Deep Sleep 选择回调 |
-| `rt_pm.h` | `rt_pm_24g_idle(max_cycles, can_sleep)` | 2.4G 主循环空闲统一入口（Controller 维护 + WFI / Deep Sleep） |
+| `rt_pm.h` | `rt_pm_24g_idle(max_cycles)` | 2.4G 主循环统一睡眠入口（WFI / Deep Sleep） |
 | `rt_pm.h` | `rt_pm_ble_idle()` | BLE 空闲统一睡眠入口 |
 | `rt_pm.h` | `rt_pm_wfi_usb(can_wfi)` | USB Suspend 保 48 MHz 分频 WFI |
 | `rt_pm.h` | `RT_PM_SLEEP_FOREVER` / `rt_pm_us_to_cycles(us)` | 无限期深睡常量 / 零除法微秒转 32K 周期 |
+| `rt_noos.h` | `rt_noos_platform_maintenance()` / `rt_noos_has_pending_host_msg()` | 在 2.4G 主循环顶部推进 Controller 维护并检查 Host 消息 |
 | `rt_mode.h` | `rt_mode_init()` / `rt_mode_register()` / `rt_mode_start()` | 初始化、注册三模描述符并启动初始模式 |
 | `rt_mode.h` | `rt_mode_request()` / `rt_mode_is_switching()` / `rt_mode_process_switch()` | 异步请求、查询与推进模式切换（返回 1 时裸机循环必须 `break`） |
-| `esb_radio.h` | `esb_radio_start()` / `esb_radio_stop()` / `esb_radio_send_test()` / `esb_radio_poll()` | ESB 启停（含 FACT、LLE 所有权、`LL_DBG_FLAGS`）与收发轮询 |
+| `esb_radio.h` | `esb_radio_start()` / `esb_radio_stop()` / `esb_radio_wakeup_resume()` / `esb_radio_send_test()` / `esb_radio_poll()` | ESB 启停、唤醒 FACT/LLE 恢复与收发轮询 |
 | `board.h` | `board_init()` / `setup_peripherals()` / `board_get_pm_ops()` | 板级初始化与睡前/唤醒硬件钩子（含睡前 UART 排空） |
 
 ---

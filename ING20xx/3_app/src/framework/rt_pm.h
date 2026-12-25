@@ -124,21 +124,18 @@ const rt_pm_stats_t *rt_pm_get_stats(void);
 void rt_pm_wfi_usb(f_rt_can_sleep_cb can_wfi);
 
 /**
- * @brief Unified idle power-management helper for 2.4G bare-metal `while(1)` loops.
+ * @brief Unified idle power-management entry for 2.4G bare-metal `while(1)` loops.
  *
- * Always runs `rt_noos_platform_maintenance()` (so `platform_set_timer()` and 32K
- * calibration stay alive in both active and low-power 2.4G states), yields once if
- * Host messages are pending, and otherwise enters `rt_noos_enter_platform_sleep(max_cycles)`.
- * ROM `sysPreSleepProcessing()` selects Deep Sleep when allowed, or falls back to
- * `rt_pm_idle_proc()` (low-PLL WFI) when Deep Sleep is disallowed (active state,
- * LLE busy, short window, or 32K calibration).
+ * Enters `rt_noos_enter_platform_sleep(max_cycles)`. ROM `sysPreSleepProcessing()`
+ * selects Deep Sleep when allowed, or falls back to `rt_pm_idle_proc()` (low-PLL WFI)
+ * when Deep Sleep is disallowed (active state, LLE busy, short window, or 32K calibration).
+ * Call `rt_noos_platform_maintenance()` at the top of the 2.4G loop so `platform_set_timer()`
+ * callbacks are processed before entering sleep.
  *
  * @param max_cycles  Maximum sleep budget in 32k cycles (`RT_PM_SLEEP_FOREVER` for
  *                    `platform_set_timer()` / GPIO wakeup, or a finite bound in cycles).
- * @return 1 if Host messages became pending (caller must break out of its `while(1)` loop once to drain);
- *         0 otherwise.
  */
-uint8_t rt_pm_24g_idle(uint32_t max_cycles);
+void rt_pm_24g_idle(uint32_t max_cycles);
 
 /**
  * @brief Enter Platform sleep from BLE idle context (`RT_PM_SLEEP_FOREVER`).

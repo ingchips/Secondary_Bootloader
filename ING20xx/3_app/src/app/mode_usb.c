@@ -19,6 +19,7 @@ static void usb_event_cb(uint8_t event)
     case USB_EVT_SUSPEND:
         if (!s_usb_suspended)
         {
+            s_usb_enable_lowpower = 0;
             s_usb_suspend_since_us = platform_get_us_time();
             s_usb_suspended = 1;
         }
@@ -41,21 +42,12 @@ static void usb_event_cb(uint8_t event)
 
 static uint8_t mode_usb_can_wfi(void)
 {
-    if (!s_usb_suspended)
-    {
-        return 0;
-    }
-
-    if (!s_usb_enable_lowpower &&
-        platform_get_us_time() - s_usb_suspend_since_us >= USB_SUSPEND_WFI_DELAY_US)
-    {
-        s_usb_enable_lowpower = 1;
-    }
-    return s_usb_enable_lowpower;
+    return (s_usb_suspended && s_usb_enable_lowpower) ? 1u : 0u;
 }
 
 static rt_mode_step_t mode_usb_begin_enter(void)
 {
+    s_usb_enable_lowpower = 0;
     s_usb_suspended = 0;
     bsp_usb_init();
     return RT_MODE_STEP_DONE;
@@ -70,6 +62,7 @@ static rt_mode_step_t mode_usb_begin_exit(void)
 #ifdef FEATURE_DISCONN_DETECT
     platform_set_timer(bsp_usb_device_disconn_timeout, 0);
 #endif
+    s_usb_enable_lowpower = 0;
     s_usb_suspended = 0;
     return RT_MODE_STEP_DONE;
 }
@@ -88,7 +81,15 @@ static void mode_usb_run(void)
 
         if (s_usb_suspended)
         {
-            rt_pm_wfi_usb(mode_usb_can_wfi);
+            if (!s_usb_enable_lowpower &&
+                (platform_get_us_time() - s_usb_suspend_since_us >= USB_SUSPEND_WFI_DELAY_US))
+            {
+                s_usb_enable_lowpower = 1;
+            }
+            if (s_usb_enable_lowpower)
+            {
+                rt_pm_wfi_usb(mode_usb_can_wfi);
+            }
         }
     }
 }
