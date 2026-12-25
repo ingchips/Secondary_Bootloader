@@ -2,9 +2,9 @@
  * @file    mode_24g.h
  * @brief   2.4G bare-metal `while(1)` mode module and low-power control APIs.
  *
- * Registers `RT_MODE_24G` with `rt_mode`. While active, uses direct low-PLL WFI on idle
- * without Controller scheduling. When low-power is enabled, delegates maintenance & Deep
- * Sleep (with automatic ROM WFI fallback when LLE is busy) to `rt_pm_24g_idle()`.
+ * Registers `RT_MODE_24G` with `rt_mode`. Both active and low-power 2.4G states
+ * delegate idle handling to `rt_pm_24g_idle()`, where `query_deep_sleep` selects
+ * ROM-managed low-PLL WFI (active / LLE busy) vs. in-place Deep Sleep.
  *
  * Customer business logic (keyboard/mouse scan, peripheral busy checks, custom ESB
  * protocol) should be placed inside `mode_24g_run()` in `mode_24g.c`.

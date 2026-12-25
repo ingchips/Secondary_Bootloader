@@ -1,7 +1,6 @@
 #include "mode_24g.h"
 #include "rt_mode.h"
 #include "rt_pm.h"
-#include "board.h"
 #include "esb_radio.h"
 #include "app_main.h"
 #include "uart_console.h"
@@ -177,14 +176,14 @@ static void mode_24g_run(void)
         /* 3. Periodic 2.4G work (including retry after 32K calibration deferral) */
         mode_24g_handle_tick();
 
-        /* 4. User peripheral readiness check + unified PM entry */
-        if (!board_uart_is_idle() || !mode_24g_can_idle())
+        /* 4. Unified PM entry (Controller maintenance + ROM WFI / Deep Sleep) */
+        if (!mode_24g_can_idle())
         {
             continue;
         }
         {
             uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
-            if (rt_pm_24g_idle(s_lowpower, max_cycles, mode_24g_can_idle))
+            if (rt_pm_24g_idle(max_cycles, mode_24g_can_idle))
             {
                 break; /* Yield once to drain pending Host messages. */
             }
@@ -219,8 +218,6 @@ void mode_24g_test_short_window(void)
     }
 
     mode_24g_lowpower_disable();
-    /* Wait until UART TX drains so WFI does not stretch while printing. */
-    while (!board_uart_is_idle()) {}
 
     start = platform_get_us_time();
     deadline = start + LP_SHORT_TEST_US;

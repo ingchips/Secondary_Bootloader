@@ -105,18 +105,12 @@ void board_init(void)
     app_power_on_init();
 }
 
-_RAM_CODE_ uint8_t board_uart_is_idle(void)
-{
-    if (apUART_Check_TXFIFO_EMPTY(PRINT_PORT) == 0 || apUART_Check_BUSY(PRINT_PORT) != 0)
-    {
-        return 0;
-    }
-    return 1;
-}
-
 _RAM_CODE_ static void board_before_sleep(void)
 {
     app_sys_sleep_prepare();
+    /* Wait for UART0 TX FIFO/shifter to finish draining before IO retention latches. */
+    while (apUART_Check_TXFIFO_EMPTY(PRINT_PORT) == 0);
+    while (apUART_Check_BUSY(PRINT_PORT) != 0);
 }
 
 static void board_after_wakeup(uint8_t reason)

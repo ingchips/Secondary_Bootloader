@@ -3,12 +3,13 @@
  * @brief   Unified Power Management (PM) layer for BLE, 2.4G, and USB modes.
  *
  * Responsibilities:
- * - Unified low-frequency WFI helpers for RF (`rt_pm_wfi_rf`) and USB (`rt_pm_wfi_usb`).
+ * - Unified ROM-backed WFI/Deep Sleep entry (`rt_pm_24g_idle`, `rt_pm_ble_idle`)
+ *   plus USB-specific 48 MHz-preserving WFI (`rt_pm_wfi_usb`).
  * - Paired `BEFORE_DEEP_SLEEP` / `ON_DEEP_SLEEP_WAKEUP` state machine ensuring
  *   GPIO retention is always released even when Deep Sleep is aborted.
- * - Clean sleep entry points (`rt_pm_24g_idle`, `rt_pm_ble_idle`) delegating
- *   WFI vs. Deep Sleep selection to the active mode's `query_deep_sleep` callback
- *   and ROM `sysPreSleepProcessing()`.
+ * - Clean separation: the application loop decides whether to enter PM; mode and
+ *   optional user `sleep_allowed` callbacks decide WFI vs. Deep Sleep inside ROM
+ *   `sysPreSleepProcessing()`.
  *
  * Design split:
  * - Application loop decides whether to invoke PM on the current iteration
@@ -113,45 +114,32 @@ void rt_pm_set_user_sleep_allowed_cb(f_rt_pm_sleep_allowed_cb cb);
 const rt_pm_stats_t *rt_pm_get_stats(void);
 
 /**
- * @brief Enter low-PLL WFI (~6.1 MHz) for RF modes (BLE / 2.4G), then restore 384 MHz PLL.
+ * @brief Enter USB-safe low-frequency WFI (keeps PLL unchanged for USB 48 MHz clock).
  *
- * Disables IRQs, re-evaluates @p can_wfi to close wakeup races, executes `__WFI()`,
- * restores PLL frequency, and restores PRIMASK.
- *
- * @param can_wfi  Optional final check run with IRQs disabled; return 0 to skip WFI.
- */
-void rt_pm_wfi_rf(f_rt_can_sleep_cb can_wfi);
-
-/**
- * @brief Enter USB-safe low-frequency WFI (keeps PLL at 384 MHz / USB 48 MHz intact).
- *
- * Divides HCLK/Flash to `PLL_DIV_15` during `__WFI()` and restores `DIV_3` / `DIV_5`
- * upon wakeup. Intended for USB Suspend idle waits.
+ * Divides HCLK/Flash to `PLL_DIV_15` during `__WFI()` and restores the previously
+ * configured dividers upon wakeup. Intended for USB Suspend idle waits.
  *
  * @param can_wfi  Optional final check run with IRQs disabled; return 0 to skip WFI.
  */
 void rt_pm_wfi_usb(f_rt_can_sleep_cb can_wfi);
 
 /**
- * @brief One-line idle power-management helper for 2.4G bare-metal `while(1)` loops.
+ * @brief Unified idle power-management helper for 2.4G bare-metal `while(1)` loops.
  *
- * - If @p deep_sleep_en is 0: enters low-PLL WFI directly via `rt_pm_wfi_rf()` with zero
- *   Controller scheduling overhead and returns 0.
- * - If @p deep_sleep_en is 1: checks Host queue, runs `rt_noos_platform_maintenance()`,
- *   and invokes `rt_noos_enter_platform_sleep(max_cycles, can_sleep)`. When Deep Sleep is
- *   disallowed by `query_deep_sleep` (e.g. LLE busy) or 32K calibration is running, ROM
- *   automatically falls back to low-PLL WFI bounded by `platform_sleep_timer`.
+ * Always runs `rt_noos_platform_maintenance()` (so `platform_set_timer()` and 32K
+ * calibration stay alive in both active and low-power 2.4G states), yields once if
+ * Host messages are pending, and enters `rt_noos_enter_platform_sleep(max_cycles, can_sleep)`.
+ * ROM `sysPreSleepProcessing()` selects Deep Sleep when allowed, or falls back to
+ * `rt_pm_idle_proc()` (low-PLL WFI) when Deep Sleep is disallowed (active state,
+ * LLE busy, short window, or 32K calibration).
  *
- * @param deep_sleep_en  0 = active mode (direct low-PLL WFI), 1 = Platform maintenance & sleep.
- * @param max_cycles     Maximum sleep budget in 32k cycles (`RT_PM_SLEEP_FOREVER` for
- *                       `platform_set_timer()` / GPIO wakeup, or a finite bound in cycles).
- * @param can_sleep      Optional final event-race check run with IRQs disabled.
+ * @param max_cycles  Maximum sleep budget in 32k cycles (`RT_PM_SLEEP_FOREVER` for
+ *                    `platform_set_timer()` / GPIO wakeup, or a finite bound in cycles).
+ * @param can_sleep   Optional final event-race check run with IRQs disabled.
  * @return 1 if Host messages became pending (caller must break out of its `while(1)` loop once to drain);
  *         0 otherwise.
  */
-uint8_t rt_pm_24g_idle(uint8_t deep_sleep_en,
-                       uint32_t max_cycles,
-                       f_rt_can_sleep_cb can_sleep);
+uint8_t rt_pm_24g_idle(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep);
 
 /**
  * @brief Enter Platform sleep from BLE idle context (`RT_PM_SLEEP_FOREVER`).

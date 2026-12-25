@@ -32,42 +32,21 @@ const rt_pm_stats_t *rt_pm_get_stats(void)
     return &s_pm_stats;
 }
 
-_RAM_CODE_ static void pll_lowfreq_wfi_core(void)
+_RAM_CODE_ uint32_t rt_pm_idle_proc(void *dummy, void *user_data)
 {
     const uint32_t reg = AON1_CTRL_BASE + 0x28;
     uint32_t saved = io_read(reg);
     uint32_t low = (saved & ~(0x3fu << 15)) | (63u << 15);
+    (void)dummy;
+    (void)user_data;
 
     /* Divide PLL output by 63 during WFI, preserving board PLL settings on wakeup. */
     io_write(reg, low);
-
     __DSB();
     __WFI();
     __ISB();
-
     io_write(reg, saved);
-}
-
-_RAM_CODE_ uint32_t rt_pm_idle_proc(void *dummy, void *user_data)
-{
-    (void)dummy;
-    (void)user_data;
-    pll_lowfreq_wfi_core();
     return 0;
-}
-
-_RAM_CODE_ void rt_pm_wfi_rf(f_rt_can_sleep_cb can_wfi)
-{
-    uint32_t primask = __get_PRIMASK();
-    __disable_irq();
-    if (can_wfi != NULL && !can_wfi())
-    {
-        __set_PRIMASK(primask);
-        return;
-    }
-
-    pll_lowfreq_wfi_core();
-    __set_PRIMASK(primask);
 }
 
 _RAM_CODE_ void rt_pm_wfi_usb(f_rt_can_sleep_cb can_wfi)
@@ -176,16 +155,8 @@ uint32_t rt_pm_on_deep_sleep_wakeup(void *data, void *user_data)
     return 0;
 }
 
-uint8_t rt_pm_24g_idle(uint8_t deep_sleep_en,
-                       uint32_t max_cycles,
-                       f_rt_can_sleep_cb can_sleep)
+uint8_t rt_pm_24g_idle(uint32_t max_cycles, f_rt_can_sleep_cb can_sleep)
 {
-    if (!deep_sleep_en)
-    {
-        rt_pm_wfi_rf(can_sleep);
-        return 0;
-    }
-
     rt_noos_platform_maintenance();
     if (rt_noos_has_pending_host_msg())
     {
