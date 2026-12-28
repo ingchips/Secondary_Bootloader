@@ -101,24 +101,26 @@ flowchart TD
 ```mermaid
 flowchart LR
     CALL["进入低功耗<br/>rt_pm_24g_idle / rt_pm_ble_idle"] --> PRE["pre_suppress 评估"]
-    PRE --> GATE{"cycles == 0?"}
+    PRE --> GATE{"cycles < 100?"}
     GATE -->|"是"| SKIP["直接返回，跳过本次睡眠"]
-    GATE -->|"否"| ROM["ROM sysPreSleepProcessing()"]
+    GATE -->|"否"| BUSY{"Host 消息或 Controller 事件待处理?"}
+    BUSY -->|"是"| SKIP
+    BUSY -->|"否"| ROM["ROM sysPreSleepProcessing()"]
     ROM -->|"模式与用户允许、时间够、无校准"| DS["原位 Deep Sleep<br/>32-bit AON1_SLEEP_TIME 定时 / GPIO 唤醒"]
-    ROM -->|"活跃态 / LLE 忙 / 用户返回 0 / 短窗口 / 校准中"| WFI["自动退化 sys_wfi_proc()<br/>降频 WFI + 私有 SysTick 兜底唤醒"]
+    ROM -->|"活跃态 / LLE 忙 / 用户返回 0 / 校准中"| WFI["自动退化 sys_wfi_proc()<br/>降频 WFI + 私有 SysTick 兜底唤醒"]
 ```
 
 这一机制依托两个底层特性：
 
 - **LLE 具备独立时钟域**。2.4G 或 BLE 处于射频收发期间，MCU 降频进入 WFI 不会影响空中时序与 CRC；LLE 忙时仅禁止 Deep Sleep、允许进入 WFI，收发完成中断会立即唤醒 CPU。
-- **SysTick 由 Platform 私有管理**。Companion `v20.4.49+` 的 `platform_sleep_timer` 在关中断进入 `platform_pre_sleep_processing()` 时自动借用 SysTick 作为 WFI 兜底唤醒定时器，退出睡眠前自动恢复并清除挂起位，确保短窗口和 32K 校准期间的 WFI 准时唤醒。
+- **SysTick 由 Platform 私有管理**。Companion `v20.4.49+` 的 `platform_sleep_timer` 在关中断进入 `platform_pre_sleep_processing()` 时自动借用 SysTick 作为 WFI 兜底唤醒定时器，退出睡眠前自动恢复并清除挂起位，为 32K 校准期间的 WFI 提供定时唤醒。
 
 ### 2.3 各模式 WFI 时钟策略
 
 | 模式 | 进入接口 | 降频动作 | 唤醒恢复方式 |
 | :--- | :--- | :--- | :--- |
 | **BLE / 2.4G** | `rt_pm_ble_idle()` / `rt_pm_24g_idle()` | ROM 回调 `rt_pm_idle_proc()`，将 PLL 输出分频设为 63（~6.1 MHz） | 写回进入 WFI 前保存的 PLL 寄存器原值 |
-| **USB Suspend（>= 2 s）** | `rt_pm_wfi_usb()` | 保持 PLL 不变以维持 USB 48 MHz 时钟，仅将 HCLK/Flash 降至 `PLL_DIV_15` | 写回进入 WFI 前保存的 HCLK/Flash 分频原值 |
+| **USB Suspend（>= 2 s）** | `rt_pm_wfi_usb(mode_usb_can_wfi)` | 保持 PLL 不变以维持 USB 48 MHz 时钟，仅将 HCLK/Flash 降至 `PLL_DIV_15` | 写回进入 WFI 前保存的 HCLK/Flash 分频原值 |
 
 ---
 
@@ -128,7 +130,7 @@ flowchart LR
 
 1. **LLE 所有权隔离（Companion `Patch[7]`）**。进入 2.4G 时调用 `platform_lle_set_owner(PLATFORM_LLE_OWNER_EXT_24G)`。深睡唤醒后发生 `CACT -> FACT` 电源域切换时，`POW_CS_IRQHandler` 补丁识别当前所有者为 2.4G，跳过 ROM BLE 的 `LLE_GLB_CTRL`/`LLE_INT_MASK` 重写与 `bleIpOnActivated()` 流程，仅完成电源域与共享内存桥切换。
 2. **BLE 中断隔离（`LL_DBG_FLAGS`）**。进入 2.4G 前调用 `platform_config(PLATFORM_CFG_LL_DBG_FLAGS, 32)` 开启 ROM 原生 `DBG_FLAG_ISOLATED`，屏蔽 `LLEFUN_IRQHandler` 中的 `RXPKT / EVENT / ERR`，不侵入 `ESB_lib` 中断处理。退出 2.4G 时显式恢复 `0x10`。
-3. **`CACT -> FACT` 恢复与 32K 校准避让**。芯片从 Deep Sleep 唤醒后处于 `CPU_ACTIVE (CACT)`，不可直接读写 LLE 寄存器。发包前先调用 `esb_radio_wakeup_resume()`，通过 `platform_lle_acquire_fact()` 切至 `FULL_ACTIVE (FACT)` 并确认无 32K 校准后，再执行 `ingesb_lle_init()` 与地址使能。若遇约 33 ms 的 32K 校准窗口，接口返回 `PLATFORM_LLE_ERR_BUSY`，上层保持 `s_tx_deferred` 并以 ~6 ms 短 WFI 避让重试。
+3. **`CACT -> FACT` 恢复与 32K 校准避让**。芯片从 Deep Sleep 唤醒后处于 `CPU_ACTIVE (CACT)`，不可直接读写 LLE 寄存器。周期发包前，主循环确认 ESB 空闲后调用 `esb_radio_wakeup_resume()`，通过 `platform_lle_acquire_fact()` 切至 `FULL_ACTIVE (FACT)` 并确认无 32K 校准后，再执行 `ingesb_lle_init()` 与地址使能。若遇约 33 ms 的 32K 校准窗口，接口返回 `PLATFORM_LLE_ERR_BUSY`，主循环保留 `s_tx_deferred`，在后续循环中待 ESB 空闲时重试。该标志仅记录待发请求，2.4G 模式根据低功耗开关和 ESB 空闲状态决定是否允许深睡。
 
 ---
 
@@ -173,17 +175,13 @@ static void mode_24g_run(void)
         /* 5. 业务允许时进入低功耗（WFI 或 Deep Sleep 由 mode + user sleep_allowed 决定） */
         if (app_busy == 0)
         {
-            uint32_t max_cycles = s_tx_deferred ? LP_DEFER_WFI_CYCLES : RT_PM_SLEEP_FOREVER;
-            rt_pm_24g_idle(max_cycles);
+            rt_pm_24g_idle();
         }
     }
 }
 ```
 
-`max_cycles` 参数说明：
-
-- 依赖 `platform_set_timer()` 或 GPIO 唤醒时，直接传入常量 `RT_PM_SLEEP_FOREVER`（`(uint32_t)-1`）。深睡使用 32 位硬件计数器 `AON1_SLEEP_TIME`，单次深睡时长不受 24-bit SysTick（512 s）限制。
-- 需要为本次睡眠指定有限上限时（如 `s_tx_deferred` 传 `200u` 对应 ~6 ms，或应用自管微秒超时），可使用无除法定点函数 `rt_pm_us_to_cycles(us)` 换算（单条 `UMULL`，耗时约 3~5 周期）。
+2.4G 和 BLE 均通过无参接口 `rt_noos_enter_platform_sleep()` 进入睡眠评估。框架向 Platform 传入 `(uint32_t)-1`，由 Platform 根据定时器等事件计算可睡眠时长。返回值小于 100 个 32K 时钟周期时，框架跳过本次睡眠，2.4G 空闲入口将 `skip` 计数加一。业务需要定时唤醒时，可提前调用 `platform_set_timer()`。
 
 ### 4.2 注册业务层 `sleep_allowed` 回调
 
@@ -212,8 +210,8 @@ rt_pm_set_user_sleep_allowed_cb(app_sleep_allowed);
 
 ### 4.4 USB 模式、`app_main.c` 钩子与模式切换
 
-- **USB 模式**（[mode_usb.c](../src/app/mode_usb.c)）：在 `mode_usb_run()` 中调用外设扫描与 `bsp_usb_hid_*` 上报接口，在 `mode_usb_can_wfi()` 中补充业务未决判断。主机 Suspend 满 2 秒后进入 `rt_pm_wfi_usb()` 降频省电。
-- **原厂钩子**（[app_main.c](../src/app_main.c)）：`board.c` 将电源生命周期桥接至原厂钩子——`app_power_on_init()` / `app_hardware_init()` 用于外设初始化与深睡中止恢复，`app_sys_sleep_prepare()` 在 IO Retention 锁存前关闭外设并配置 GPIO 唤醒引脚，`app_sys_wakeup_callback(reason)` 在解除 IO Retention 后读取唤醒源并恢复外设。
+- **USB 模式**（[mode_usb.c](../src/app/mode_usb.c)）：在 `mode_usb_run()` 中调用外设扫描与 `bsp_usb_hid_*` 上报接口，在 `mode_usb_can_wfi()` 中补充业务未决判断。主循环确认 USB 连续挂起满 2 秒后调用 `rt_pm_wfi_usb(mode_usb_can_wfi)`，关中断后再次检查挂起和低功耗使能标志。
+- **原厂钩子**（[app_main.c](../src/app_main.c)）：`board.c` 将电源生命周期桥接至原厂钩子——`app_power_on_init()` 调用 `app_hardware_init()` 完成上电初始化，`app_sys_sleep_prepare()` 在 IO Retention 锁存前关闭外设并配置 GPIO 唤醒引脚，`app_sys_wakeup_callback(reason)` 在解除 IO Retention 后读取唤醒源并恢复外设。
 - **模式切换**：在按键、拨码或命令处理中调用 `rt_mode_request(RT_MODE_24G / RT_MODE_USB / RT_MODE_BLE)`，框架会在当前模式 `can_switch_out()` 允许的安全点异步完成 `EXITING -> ENTERING -> IDLE` 切换。
 
 ### 4.5 深睡与唤醒 IO 保持配对机制
@@ -235,10 +233,10 @@ rt_pm_set_user_sleep_allowed_cb(app_sleep_allowed);
 | :--- | :--- | :--- |
 | `rt_pm.h` | `rt_pm_init(ops)` | 绑定板级 `before_sleep` / `after_wakeup` 回调 |
 | `rt_pm.h` | `rt_pm_set_user_sleep_allowed_cb(cb)` | 注册应用层 WFI vs Deep Sleep 选择回调 |
-| `rt_pm.h` | `rt_pm_24g_idle(max_cycles)` | 2.4G 主循环统一睡眠入口（WFI / Deep Sleep） |
+| `rt_pm.h` | `rt_pm_24g_idle()` | 2.4G 主循环统一睡眠入口（WFI / Deep Sleep） |
 | `rt_pm.h` | `rt_pm_ble_idle()` | BLE 空闲统一睡眠入口 |
 | `rt_pm.h` | `rt_pm_wfi_usb(can_wfi)` | USB Suspend 保 48 MHz 分频 WFI |
-| `rt_pm.h` | `RT_PM_SLEEP_FOREVER` / `rt_pm_us_to_cycles(us)` | 无限期深睡常量 / 零除法微秒转 32K 周期 |
+| `rt_noos.h` | `rt_noos_enter_platform_sleep()` | 返回 `1` 表示窗口小于 100 周期，`-1` 表示有待处理事件，`0` 表示已执行睡眠流程 |
 | `rt_noos.h` | `rt_noos_platform_maintenance()` / `rt_noos_has_pending_host_msg()` | 在 2.4G 主循环顶部推进 Controller 维护并检查 Host 消息 |
 | `rt_mode.h` | `rt_mode_init()` / `rt_mode_register()` / `rt_mode_start()` | 初始化、注册三模描述符并启动初始模式 |
 | `rt_mode.h` | `rt_mode_request()` / `rt_mode_is_switching()` / `rt_mode_process_switch()` | 异步请求、查询与推进模式切换（返回 1 时裸机循环必须 `break`） |
@@ -279,4 +277,4 @@ UART0 默认 `115200 8N1`，命令以 `\r\n` 结束：
 | `lp` / `lp0` | 开启或关闭 2.4G 500 ms 周期 ESB 发包 + 原位 Deep Sleep |
 | `cali [sec]` | 调整 32K 周期校准间隔（默认 10 s，最小 2 s） |
 | `stat` | 打印低功耗计数（`tick` / `defer` / `delta` / `before` / `normal` / `abort` / `unprep` / `skip` / `mode`） |
-| `short` | 验证 `< 100` cycles（~2 ms）短窗口 WFI 路径 |
+| `short` | 2.4G 下关闭周期低功耗测试，设置 3 个时隙（1.875 ms）的定时器，验证短窗口跳过睡眠。预期输出 `short ok` 和 `result=1` |
