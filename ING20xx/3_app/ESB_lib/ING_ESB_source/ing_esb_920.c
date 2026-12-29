@@ -250,7 +250,15 @@ ingesb_status_t ingesb_set_RetransDelay(uint16_t delay)
     return INGESB_SUCCESS;
 }
 
+void ingesb_set_tifs(uint8_t ifs)
+{
+	lle_reg->LLE_ESB_TIME.f.esb_ifs = ifs;
+}
 
+void ingesb_set_syncwind(uint8_t syncwind)
+{
+	lle_reg->LLE_GLB_CTRL.f.rx_fine_syncwind = syncwind;
+}
 
 ingesb_status_t ingesb_set_phy(uint8_t phy )
 {
@@ -1319,6 +1327,19 @@ ingesb_status_t ingesb_switch_to_ESB(INGESB_Config_t *config)
     if (comm_esb_start() != 0)
         return INGESB_MODE_ERROR;
     comm_mode = MODE_ESB;
+    io_write(0x40110000, (io_read(0x40110000)&0xEFFFFFFF));
+    return INGESB_SUCCESS;
+}
+
+ingesb_status_t ingesb_switch_to_ESB_320k(INGESB_Config_t *config)
+{
+    ingesb_set_parameter(config);
+	w32(INGSIMD_A_LLE_MEM0_BASE + 4*3, 0x1336e401);
+	w32(INGSIMD_A_LLE_MEM0_BASE + 4*41, 0x1336e401);
+    if (comm_esb_start() != 0)
+        return INGESB_MODE_ERROR;
+    comm_mode = MODE_ESB;
+	ESB_LLE_SPI_WRITE(0x3B, ((74<<8) | 56));
     io_write(0x40110000, (io_read(0x40110000)&0xEFFFFFFF));
     return INGESB_SUCCESS;
 }

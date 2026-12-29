@@ -346,7 +346,7 @@ ingesb_status_t ingesb_get_state(ingesb_work_state_t * state);
 
 /**
  ****************************************************************************************
- * @brief switch from BLE to ESB
+ * @brief switch from BLE to ESB, FSK modulation 500 kHz
  * @note  Before calling this function, ensure that the BLE is idle (for example, the 
  *        BLE cannot be in the state of broadcast, connection, scan, etc.), otherwise 
  *        the operation will fail. 
@@ -360,6 +360,23 @@ ingesb_status_t ingesb_get_state(ingesb_work_state_t * state);
  ****************************************************************************************
  */
 ingesb_status_t ingesb_switch_to_ESB(INGESB_Config_t *config);
+
+/**
+ ****************************************************************************************
+ * @brief switch from BLE to ESB, FSK modulation 320 kHz
+ * @note  Before calling this function, ensure that the BLE is idle (for example, the 
+ *        BLE cannot be in the state of broadcast, connection, scan, etc.), otherwise 
+ *        the operation will fail. 
+ *
+ * @param[in] config           The config of ESB, see INGESB_Config_t
+ * 
+ * @retrun                     The result of switch:
+ *                             INGESB_SUCCESS          : success
+ *                             INGESB_MODE_ERROR       : failed, It is not in BLE mode.
+ *
+ ****************************************************************************************
+ */
+ingesb_status_t ingesb_switch_to_ESB_320k(INGESB_Config_t *config);
 
 /**
  ****************************************************************************************
@@ -528,5 +545,19 @@ uint64_t app_esb_get_us_time(void);
  ****************************************************************************************
  */
 void ESB_mon_print_ver(void);
+
+/**
+ * @brief Set the TX-to-RX turnaround time.
+ * @param[in] ifs Turnaround time in microseconds, from 135 to 255. Default: 135.
+ */
+void ingesb_set_tifs(uint8_t ifs);
+
+/**
+ * @brief Set the PTX receive window for an ACK.
+ * @param[in] syncwind Window setting. Default: 30. A setting of 47 gives 49 us.
+ * @warning Settings above 47 increase the window to 1.6 ms. Use with caution.
+ */
+void ingesb_set_syncwind(uint8_t syncwind);
+
 
 #endif
