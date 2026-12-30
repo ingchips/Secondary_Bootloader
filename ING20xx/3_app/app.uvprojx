@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_STDPERIPH_DRIVER</Define>
               <Undefine></Undefine>
-              <IncludePath>.\src;.\src\framework;.\src\app;.\src\IAP;.\src\bsp;sdk/bundles/rom/inc;sdk/bundles/rom/inc/os;sdk/src/BSP;sdk/src/FWlib;sdk/src/StartUP/ing20;sdk/src/Tools;sdk/src;.\ESB_lib\ING_ESB_source;.\ESB_lib\ING_ESB_source\regs;.\Lib</IncludePath>
+              <IncludePath>.\src;.\src\framework;.\src\app;.\src\IAP;.\src\bsp;.\ESB_lib\ING_ESB_source;.\ESB_lib\ING_ESB_source\regs;.\Lib;sdk/bundles/rom/inc;sdk/bundles/rom/inc/os;sdk/src/BSP;sdk/src/FWlib;sdk/src/StartUP/ing20;sdk/src/Tools;sdk/src</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>

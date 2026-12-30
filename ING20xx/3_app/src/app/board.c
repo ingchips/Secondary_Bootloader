@@ -70,6 +70,23 @@ static void config_uart(uint32_t freq, uint32_t baud)
     platform_set_irq_callback(PLATFORM_CB_IRQ_UART0, uart_isr, NULL);
 }
 
+/* AAPCS 通过 R0 传入 us。裸函数只写基本汇编，避免编译器生成栈访问，手动用 BX LR 返回。 */
+_RAM_CODE_ __attribute__((naked, noinline))
+void gm_delay_x1us(uint32_t us)
+{
+    /* SUBS/BNE 总循环次数 = us × 校准系数。请根据实测延时调整 #20，并更新 board.h 中的参数上限。 */
+    __asm volatile(
+        "movs r1, #20       \n"
+        "muls r0, r1        \n"
+        "cbz  r0, 2f        \n"
+        "1:                 \n"
+        "subs r0, r0, #1    \n"
+        "bne  1b            \n"
+        "2:                 \n"
+        "bx   lr            \n"
+    );
+}
+
 void setup_peripherals(void)
 {
     config_uart(OSC_CLK_FREQ, 115200);

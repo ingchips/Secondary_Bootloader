@@ -7,7 +7,7 @@
    }
   },
   "rom": {
-   "size": 6976,
+   "size": 7968,
    "base": 33587200
   },
   "ram": {
@@ -18,7 +18,7 @@
    "base": 33611776
   },
   "version": [
-   20,4,48]
+   20,4,49]
  },
  "tc_dir": "D:\/Program Files\/MDK5\/uv4",
  "eflash_addr": "0x42000",
